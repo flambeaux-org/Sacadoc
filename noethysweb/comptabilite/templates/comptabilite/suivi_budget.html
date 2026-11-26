@@ -89,6 +89,10 @@
                 <div class="card-body">
                     <script>
                         var contenu_table = JSON.parse('{{ liste_lignes|escapejs }}');
+                        // Un budget se lit d'un bloc : pas de pagination, sinon le SOLDE
+                        // GENERAL bascule en page 2 dès qu'il y a plus de 25 catégories.
+                        var affiche_pagination = false;
+                        var tree_state = "expanded";
                     </script>
 
                     <style>

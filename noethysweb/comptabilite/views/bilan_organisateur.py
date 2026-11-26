@@ -7,7 +7,7 @@ import decimal
 from django.views.generic import TemplateView
 from core.views.base import CustomView
 from core.models import CompteBancaire
-from comptabilite.forms.bilan_organisateur import Formulaire
+from comptabilite.forms.bilan_organisateur import Formulaire, Set_categories_memorisees
 from comptabilite.utils import utils_compta
 
 ZERO = decimal.Decimal("0.00")
@@ -35,6 +35,9 @@ class View(CustomView, TemplateView):
         form = Formulaire(request.POST, request=self.request)
         if not form.is_valid():
             return self.render_to_response(self.get_context_data(form_parametres=form))
+
+        # Mémorisation de la sélection, pour la retrouver à la prochaine ouverture
+        Set_categories_memorisees(request.user, form.cleaned_data["categories"])
 
         context = self.Get_resultats(parametres=form.cleaned_data)
         context["form_parametres"] = form

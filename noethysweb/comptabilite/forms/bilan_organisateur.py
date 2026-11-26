@@ -10,10 +10,30 @@ from crispy_forms.layout import Layout, Fieldset
 from crispy_forms.bootstrap import Field
 from core.forms.select2 import Select2MultipleWidget
 from core.forms.base import FormulaireBase
-from core.utils import utils_dates
+from core.utils import utils_dates, utils_parametres
 from core.widgets import DateRangePickerWidget
 from core.models import ComptaCategorie, Structure
 import datetime
+
+
+#  Les catégories détaillées sont mémorisées d'une consultation à l'autre : c'est une
+#  sélection stable, qu'on ne veut pas refaire à chaque ouverture de la page.
+CATEGORIE_PARAMETRES = "bilan_organisateur"
+NOM_PARAMETRE_CATEGORIES = "categories"
+
+
+def Get_categories_memorisees(utilisateur):
+    """ Renvoie les pk des catégories retenues la dernière fois par cet utilisateur """
+    valeur = utils_parametres.Get(nom=NOM_PARAMETRE_CATEGORIES, categorie=CATEGORIE_PARAMETRES,
+                                  utilisateur=utilisateur, valeur=[])
+    if not isinstance(valeur, (list, tuple)):
+        return []
+    return [pk for pk in valeur if isinstance(pk, int)]
+
+
+def Set_categories_memorisees(utilisateur, categories):
+    utils_parametres.Set(nom=NOM_PARAMETRE_CATEGORIES, categorie=CATEGORIE_PARAMETRES,
+                         utilisateur=utilisateur, valeur=[categorie.pk for categorie in categories])
 
 
 class Formulaire(FormulaireBase, forms.Form):
@@ -43,6 +63,14 @@ class Formulaire(FormulaireBase, forms.Form):
         # Période par défaut : année civile en cours
         today = datetime.date.today()
         self.fields["periode"].initial = "%s;%s" % (datetime.date(today.year, 1, 1), datetime.date(today.year, 12, 31))
+
+        # Pré-sélection des catégories retenues la dernière fois. On écarte celles qui
+        # ne sont plus proposées (supprimées ou devenues invisibles), sans quoi le
+        # formulaire refuserait la sélection mémorisée.
+        if not self.is_bound:
+            proposees = set(self.fields["categories"].queryset.values_list("pk", flat=True))
+            self.fields["categories"].initial = [pk for pk in Get_categories_memorisees(self.request.user)
+                                                 if pk in proposees]
 
         self.helper.layout = Layout(
             Fieldset("Sélection des paramètres",

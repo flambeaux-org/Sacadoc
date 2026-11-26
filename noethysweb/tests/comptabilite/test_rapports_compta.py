@@ -579,3 +579,38 @@ class TestBilanOrganisateur(RapportsMixin, TestCase):
         proposees = list(formulaire.fields["structures"].queryset.values_list("pk", flat=True))
         self.assertIn(self.structure.pk, proposees)
         self.assertNotIn(etrangere.pk, proposees)
+
+    def test_categories_memorisees_d_une_fois_sur_l_autre(self):
+        """ La sélection de catégories est retrouvée à la réouverture de la page """
+        from comptabilite.forms.bilan_organisateur import Formulaire, Set_categories_memorisees
+        Set_categories_memorisees(self.utilisateur, [self.cat_rec, self.cat_dep])
+        formulaire = Formulaire(request=self.requete())
+        self.assertCountEqual(formulaire.fields["categories"].initial,
+                              [self.cat_rec.pk, self.cat_dep.pk])
+
+    def test_categorie_memorisee_devenue_invisible_est_ignoree(self):
+        """ Une catégorie supprimée ou hors périmètre ne doit pas bloquer le formulaire """
+        from comptabilite.forms.bilan_organisateur import Formulaire, Set_categories_memorisees
+        etrangere = Structure.objects.create(nom="Structure tierce", actif=True)
+        hors_perimetre = ComptaCategorie.objects.create(
+            nom="Hors perimetre", type="credit", structure=etrangere)
+        Set_categories_memorisees(self.utilisateur, [self.cat_rec, hors_perimetre])
+        formulaire = Formulaire(request=self.requete())
+        self.assertEqual(formulaire.fields["categories"].initial, [self.cat_rec.pk])
+
+    def test_memorisation_propre_a_chaque_utilisateur(self):
+        from comptabilite.forms.bilan_organisateur import Formulaire, Set_categories_memorisees
+        autre = Utilisateur.objects.create_user(
+            username="autre_analyste", password="motdepasse", categorie="utilisateur", is_staff=True)
+        autre.structures.add(self.structure)
+        Set_categories_memorisees(self.utilisateur, [self.cat_rec])
+
+        requete = RequestFactory().post("/")
+        requete.user = autre
+        self.assertEqual(Formulaire(request=requete).fields["categories"].initial, [])
+
+    def test_selection_vide_memorisee_sans_erreur(self):
+        from comptabilite.forms.bilan_organisateur import Formulaire, Set_categories_memorisees
+        Set_categories_memorisees(self.utilisateur, [self.cat_rec])
+        Set_categories_memorisees(self.utilisateur, [])
+        self.assertEqual(Formulaire(request=self.requete()).fields["categories"].initial, [])
