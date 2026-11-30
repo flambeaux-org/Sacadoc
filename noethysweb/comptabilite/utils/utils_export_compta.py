@@ -13,6 +13,7 @@ import io, unicodedata
 from collections import defaultdict
 from django.db.models import Q
 from core.models import ComptaCategorie, ComptaOperation, ComptaVentilation
+from comptabilite.utils.utils_compta import Cle_tri_num_piece
 
 
 # Nombre minimum de lignes (formules de cumul incluses) présentes dans chaque feuille
@@ -52,10 +53,14 @@ class Exporter():
         self.structures = structures
 
     def Get_operations(self, type_operation=""):
-        return ComptaOperation.objects.select_related("mode", "releve").filter(
+        operations = ComptaOperation.objects.select_related("mode", "releve").filter(
             compte=self.compte, type=type_operation,
             date__gte=self.date_debut, date__lte=self.date_fin,
-        ).order_by("date", "num_piece", "idoperation")
+        ).order_by("date", "idoperation")
+        # Le numéro de pièce est stocké en texte : un tri SQL donnerait 1, 10, 2 au sein
+        # d'une même journée. Le tri Python étant stable, l'ordre par id est conservé
+        # entre opérations de même date et de même numéro.
+        return sorted(operations, key=lambda operation: (operation.date, Cle_tri_num_piece(operation)))
 
     def Get_ventilations(self, operations=[]):
         """Renvoie {idoperation: {idcategorie: montant}}"""
@@ -138,7 +143,11 @@ class Exporter():
                 if operation:
                     especes = Est_especes(operation)
                     feuille.write_datetime(ligne, COL_DATE, operation.date, format_date)
-                    feuille.write(ligne, COL_NUM, operation.num_piece or index_ligne + 1, format_num)
+                    # Pas de numéro inventé : il passerait pour un vrai numéro de pièce
+                    if operation.num_piece:
+                        feuille.write(ligne, COL_NUM, operation.num_piece, format_num)
+                    else:
+                        feuille.write_blank(ligne, COL_NUM, None, format_num)
                     feuille.write(ligne, COL_OBJET, operation.libelle or "", format_texte)
                     montant = float(operation.montant or 0)
                     if especes:

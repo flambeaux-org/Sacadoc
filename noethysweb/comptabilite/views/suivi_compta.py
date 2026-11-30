@@ -8,7 +8,7 @@ from collections import Counter
 from django.views.generic import TemplateView
 from django.db.models import Q, Sum
 from core.views.base import CustomView
-from core.models import ComptaVentilation, ComptaCategorie, CompteBancaire, Deduction
+from core.models import ComptaVentilation, ComptaCategorie, ComptaOperation, CompteBancaire, Deduction
 from comptabilite.forms.suivi_compta import Formulaire
 from core.utils import utils_dates
 from comptabilite.utils import utils_rapprochement, utils_compta
@@ -272,6 +272,23 @@ class View(CustomView, TemplateView):
         # Le résultat ne couvre que la période : on le compare à la variation du solde
         # bancaire sur cette même période, et non au solde cumulé depuis l'origine.
         mouvements_bancaires = utils_rapprochement.Get_mouvements_bancaires(comptes, date_debut=date_debut, date_fin=date_fin)
+
+        # Les comptes sans structure n'entrent dans aucune analyse : on les signale pour
+        # que leurs opérations ne disparaissent pas des bilans sans avertissement.
+        condition_operations = Q()
+        if date_debut:
+            condition_operations &= Q(date__gte=date_debut)
+        if date_fin:
+            condition_operations &= Q(date__lte=date_fin)
+        comptes_sans_structure = []
+        for compte in CompteBancaire.objects.filter(structure__isnull=True).order_by("nom"):
+            operations = ComptaOperation.objects.filter(condition_operations, compte=compte)
+            nbre_operations = operations.count()
+            if not nbre_operations:
+                continue
+            _, _, solde = utils_compta.Agreger(operations)
+            comptes_sans_structure.append({"nom": compte.nom, "nbre_operations": nbre_operations, "solde": _arrondi(solde)})
+
         totaux = {
             "total_recettes": _arrondi(total_credit),
             "total_depenses": _arrondi(total_debit),
@@ -286,6 +303,7 @@ class View(CustomView, TemplateView):
             "ecart_projet_banque": _arrondi(total_realise - total_encaissement - mouvements_bancaires),
             "date_debut": date_debut,
             "date_fin": date_fin,
+            "comptes_sans_structure": comptes_sans_structure,
         }
 
         # Retourne le tout avec les autres infos existantes

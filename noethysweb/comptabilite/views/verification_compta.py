@@ -382,9 +382,12 @@ class Liste(Page, crud.Liste):
 
         def Get_actions_speciales(self, instance, *args, **kwargs):
             # On repart vers la page de vérification après l'enregistrement, pas vers
-            # la liste des opérations de trésorerie
+            # la liste des opérations de trésorerie.
+            # Ces actions sont générées pendant l'appel AJAX du datatable : la querystring
+            # est donc celle de cet appel (draw, columns[...]...), pas celle de la page. On
+            # ne garde que le chemin, qui porte le compte, pour éviter une URL démesurée.
             vue = kwargs.get("view")
-            retour = vue.request.get_full_path() if vue else None
+            retour = vue.request.path if vue else None
             html = [self.Create_bouton_modifier(url=Get_url_modifier(instance, retour=retour))]
             if instance.document:
                 html.append(self.Create_bouton_ouvrir(url=instance.document.url))

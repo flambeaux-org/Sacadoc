@@ -175,8 +175,8 @@ def Get_resultat_projet(comptes=None, structures=None, date_debut=None, date_fin
     Résultat du projet pour une sélection de comptes, sur une période.
 
     Même périmètre que le Bilan financier : ventilations des catégories au bilan,
-    auxquelles s'ajoutent les règlements encaissés par l'organisateur, qui ne
-    transitent pas par les comptes mais constituent bien une recette.
+    part non ventilée des opérations, et règlements encaissés par l'organisateur,
+    qui ne transitent pas par les comptes mais constituent bien une recette.
     Renvoie (total_credit, total_debit, total_encaissement, resultat).
     """
     from core.models import ComptaVentilation
@@ -191,6 +191,14 @@ def Get_resultat_projet(comptes=None, structures=None, date_debut=None, date_fin
     par_type = {ligne["categorie__type"]: ligne["total"] or ZERO for ligne in totaux}
     total_credit = par_type.get("credit", ZERO)
     total_debit = par_type.get("debit", ZERO)
+
+    # Le Bilan financier compte aussi la part des opérations ventilée sur aucune
+    # catégorie (ligne "Opérations non ventilées") : sans cela les deux résultats
+    # divergeraient du montant des opérations non ventilées.
+    total_credit += Get_montant_non_ventile(
+        comptes=comptes, type_operation="credit", date_debut=date_debut, date_fin=date_fin)
+    total_debit += Get_montant_non_ventile(
+        comptes=comptes, type_operation="debit", date_debut=date_debut, date_fin=date_fin)
 
     total_encaissement = sum(
         (bloc["total"] for bloc in Get_reglements_encaissement(

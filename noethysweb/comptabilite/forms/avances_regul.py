@@ -49,7 +49,7 @@ class Formulaire(FormulaireBase, forms.Form):
         self.fields['date'].initial = datetime.date.today()
 
         self.helper.layout = Layout(
-            Commandes(annuler_url="{% url 'operations_tresorerie_liste' %}", enregistrer=False, ajouter=False,
+            Commandes(annuler_url="{{ view.get_success_url }}", enregistrer=False, ajouter=False,
                       commandes_principales=[HTML(
                           """<a type='button' class="btn btn-primary margin-r-5" onclick="exporter()" title="Valider la régularisation"><i class=' margin-r-5'></i>Valider la régularisation</a>"""),
                       ]),
