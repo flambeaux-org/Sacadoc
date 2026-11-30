@@ -540,3 +540,74 @@ $(document).ready(function() {
 
 </script>
 """
+
+
+class Formulaire_rapide(FormulaireBase, ModelForm):
+    """
+    Saisie express d'une prestation depuis l'écran de règlement.
+
+    Sert à créer en deux clics une prestation manquante (un don supplémentaire, par
+    exemple) pour pouvoir y ventiler le règlement en cours. On ne garde donc que le
+    strict nécessaire : la date est celle du jour, la catégorie est "Autre" et aucune
+    déduction n'est proposée.
+    """
+    activite = forms.ModelChoiceField(label="Activité", required=False,
+                                      queryset=Activite.objects.none(),
+                                      widget=Select2Widget({"lang": "fr", "data-width": "100%"}))
+
+    class Meta:
+        model = Prestation
+        fields = ["label", "individu", "activite", "montant"]
+        labels = {"label": "Intitulé", "montant": "Montant"}
+
+    def __init__(self, *args, **kwargs):
+        self.idfamille = kwargs.pop("idfamille")
+        super(Formulaire_rapide, self).__init__(*args, **kwargs)
+        self.helper = FormHelper()
+        self.helper.form_id = "famille_prestation_rapide_form"
+        self.helper.form_method = "post"
+        self.helper.form_tag = False
+        self.helper.form_class = "form-horizontal"
+        self.helper.label_class = "col-md-3"
+        self.helper.field_class = "col-md-9"
+
+        self.fields["label"].required = True
+        self.fields["montant"].required = True
+
+        # Individus rattachés à la famille
+        rattachements = Rattachement.objects.select_related("individu").filter(
+            famille_id=self.idfamille).order_by("individu__nom", "individu__prenom")
+        self.fields["individu"].choices = [(None, "---------")] + [
+            (rattachement.individu_id, rattachement.individu) for rattachement in rattachements]
+        self.fields["individu"].required = False
+
+        # Activités : uniquement celles où la famille est inscrite, et visibles par
+        # l'utilisateur. Sans le filtre sur les structures, on pouvait créer la prestation
+        # sur une activité d'une autre structure, que la table de ventilation n'affiche
+        # pas : la prestation devenait impossible à ventiler.
+        # Le champ est masqué s'il ne reste rien, pour ne pas encombrer une saisie de don.
+        idactivites = Inscription.objects.filter(famille_id=self.idfamille).values_list("activite_id", flat=True)
+        queryset_activites = Activite.objects.filter(
+            pk__in=set(idactivites), structure__in=self.request.user.structures.all()).order_by("-date_fin")
+        self.fields["activite"].queryset = queryset_activites
+
+        champs = [Field("label"), Field("individu")]
+        if queryset_activites.exists():
+            champs.append(Field("activite"))
+        else:
+            del self.fields["activite"]
+        champs.append(PrependedText("montant", utils_preferences.Get_symbole_monnaie()))
+        self.helper.layout = Layout(*champs)
+
+    def save(self, commit=True):
+        prestation = super(Formulaire_rapide, self).save(commit=False)
+        prestation.famille_id = self.idfamille
+        prestation.categorie = "autre"
+        prestation.date = datetime.date.today()
+        prestation.date_valeur = prestation.date
+        prestation.quantite = 1
+        # Aucune déduction n'étant saisie ici, le montant initial est le montant final
+        prestation.montant_initial = prestation.montant
+        if commit:
+            prestation.save()
+        return prestation

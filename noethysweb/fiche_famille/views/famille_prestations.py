@@ -294,3 +294,37 @@ class Supprimer(Page, crud.Supprimer):
 
 class Supprimer_plusieurs(Page, crud.Supprimer_plusieurs):
     template_name = "fiche_famille/famille_delete.html"
+
+
+def Prestation_rapide(request):
+    """
+    Création express d'une prestation depuis l'écran de saisie d'un règlement.
+
+    Deux usages : action="form" renvoie le HTML du formulaire à placer dans la modale,
+    sans action renvoie le résultat de l'enregistrement. On recharge ensuite la table
+    de ventilation côté client pour que la nouvelle prestation y apparaisse.
+    """
+    from django.template.context_processors import csrf
+    from crispy_forms.utils import render_crispy_form
+    from fiche_famille.forms.famille_prestations import Formulaire_rapide
+
+    idfamille = request.POST.get("idfamille")
+    if not idfamille:
+        return JsonResponse({"erreur": "Famille non précisée."}, status=400)
+
+    # L'utilisateur doit avoir accès à cette famille
+    if not Famille.objects.filter(pk=idfamille).exists():
+        return JsonResponse({"erreur": "Famille introuvable."}, status=404)
+
+    if request.POST.get("action") == "form":
+        form = Formulaire_rapide(request=request, idfamille=idfamille)
+        return JsonResponse({"form_html": render_crispy_form(form, context=csrf(request))})
+
+    form = Formulaire_rapide(request.POST, request=request, idfamille=idfamille)
+    if not form.is_valid():
+        erreurs = ["%s : %s" % (champ, erreur[0].message) for champ, erreur in form.errors.as_data().items()]
+        return JsonResponse({"erreur": erreurs}, status=401)
+
+    prestation = form.save()
+    return JsonResponse({"id": prestation.pk, "label": prestation.label,
+                         "montant": str(prestation.montant)})

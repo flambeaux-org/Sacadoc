@@ -41,8 +41,13 @@ def Get_ventilation(request):
     dict_ventilations_reglement = {x["prestation"]: x["total"] for x in ventilations_reglement}
 
     # Importation des prestations de la famille
+    # Une prestation sans activité (un don, par exemple) n'est rattachée à aucune
+    # structure : la filtrer sur les activités autorisées la rendait invisible, donc
+    # impossible à ventiler. On l'inclut, le cloisonnement restant assuré par la famille.
     activites_autorisees = Activite.objects.filter(structure__in=request.user.structures.all())
-    prestations = Prestation.objects.select_related('individu', 'facture').filter(famille_id=idfamille, activite__in=activites_autorisees).order_by("date")
+    prestations = Prestation.objects.select_related('individu', 'facture').filter(
+        Q(famille_id=idfamille) & (Q(activite__in=activites_autorisees) | Q(activite__isnull=True))
+    ).order_by("date")
     liste_prestations = []
     for prestation in prestations:
         ventilation_anterieure = dict_ventilations_anterieures.get(prestation.pk, Decimal(0))

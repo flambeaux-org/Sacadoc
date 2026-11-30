@@ -179,6 +179,7 @@ EXTRA_HTML = """
         <button type="button" id="bouton_ventiler_auto" title='Ventiler automatiquement' class="btn btn-default input-group-text"><i class='fa fa-magic'></i></button>
         <button type="button" id="bouton_ventiler_tout" title='Tout ventiler' class="btn btn-default input-group-text"><i class='fa fa-check'></i></button>
         <button type="button" id="bouton_ventiler_rien" title='Tout déventiler' class="btn btn-default input-group-text"><i class='fa fa-remove'></i></button>
+        <button type="button" id="bouton_prestation_rapide" title="Ajouter une prestation à cette famille" class="btn btn-default input-group-text"><i class='fa fa-plus'></i></button>
     </span>
 </div>
 
@@ -231,6 +232,78 @@ EXTRA_HTML = """
                 }
             }
         });
+    });
+</script>
+
+<!-- Création express d'une prestation, pour pouvoir y ventiler le règlement en cours -->
+<div class="modal fade" id="modal_prestation_rapide" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title">Ajouter une prestation</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted"><small>
+                    <i class="fa fa-info-circle"></i> La prestation est datée d'aujourd'hui et sans déduction.
+                    Elle apparaîtra aussitôt dans la ventilation ci-dessous.
+                </small></p>
+                <div id="div_form_prestation_rapide"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="bouton_valider_prestation_rapide"><i class="fa fa-check margin-r-5"></i>Ajouter</button>
+                <button type="button" class="btn btn-danger" data-dismiss="modal"><i class="fa fa-ban margin-r-5"></i>Annuler</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    $(document).ready(function () {
+
+        $("#bouton_prestation_rapide").on("click", function () {
+            $.ajax({
+                type: "POST",
+                url: "{% url 'ajax_prestation_rapide' %}",
+                data: {
+                    csrfmiddlewaretoken: "{{ csrf_token }}",
+                    action: "form",
+                    idfamille: idfamille,
+                },
+                success: function (data) {
+                    $("#div_form_prestation_rapide").html(data["form_html"]);
+                    $("#modal_prestation_rapide").modal("show");
+                },
+                error: function () {
+                    toastr.error("Impossible d'ouvrir le formulaire.");
+                }
+            });
+        });
+
+        $("#bouton_valider_prestation_rapide").on("click", function () {
+            var bouton = $(this);
+            bouton.prop("disabled", true);
+            $.ajax({
+                type: "POST",
+                url: "{% url 'ajax_prestation_rapide' %}",
+                data: $("#div_form_prestation_rapide :input").serialize()
+                      + "&csrfmiddlewaretoken={{ csrf_token }}&idfamille=" + idfamille,
+                success: function (data) {
+                    $("#modal_prestation_rapide").modal("hide");
+                    toastr.success("Prestation ajoutée : " + data["label"]);
+                    // Recharge la table pour que la prestation soit ventilable aussitôt
+                    maj_table();
+                },
+                error: function (data) {
+                    var erreur = data.responseJSON ? data.responseJSON.erreur : "Enregistrement impossible.";
+                    toastr.error(erreur);
+                },
+                complete: function () {
+                    bouton.prop("disabled", false);
+                }
+            });
+        });
+
     });
 </script>
 """

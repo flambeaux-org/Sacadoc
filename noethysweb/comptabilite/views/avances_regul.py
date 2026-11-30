@@ -5,7 +5,9 @@
 
 from django.contrib import messages
 from django.http import JsonResponse
+from django.urls import reverse
 from django.views.generic import TemplateView
+from core.views import crud
 from core.views.base import CustomView
 from core.utils import utils_dates
 from comptabilite.forms.avances_regul import Formulaire
@@ -116,7 +118,15 @@ def Exporter(request):
 
 
 
-class View(CustomView, TemplateView):
+class RetourMixin:
+    """ La régularisation est enregistrée en AJAX : le "next" de la page (Vérification
+        comptable...) est transmis au template, qui y renvoie l'utilisateur ensuite """
+
+    def get_success_url(self):
+        return crud.Get_url_next(self.request) or reverse("operations_tresorerie_liste")
+
+
+class View(RetourMixin, CustomView, TemplateView):
     menu_code = "avances_regul"
     template_name = "comptabilite/avances_regul.html"
 
@@ -130,7 +140,7 @@ class View(CustomView, TemplateView):
         return context
 
 
-class Modifier(CustomView, TemplateView):
+class Modifier(RetourMixin, CustomView, TemplateView):
     menu_code = "avances_regul"
     form_class = Formulaire
     template_name = "comptabilite/avances_regul.html"
