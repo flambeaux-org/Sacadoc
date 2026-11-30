@@ -364,9 +364,27 @@ class TestSuiviBudget(RapportsMixin, TestCase):
         self.assertEqual(lignes_budget["SOLDE GENERAL"]["realise"], float(totaux["resultat_projet"]))
 
     def test_categorie_hors_bilan_exclue_du_budget(self):
-        """ La case "Compte intégré au bilan" a le même effet sur les deux pages """
+        """ La case "Compte intégré au bilan" a le même effet sur les deux pages : la
+            catégorie hors bilan est affichée dans un regroupement à part, non compté """
         lignes = self.lignes_par_label(self.resultats())
-        self.assertNotIn("Recettes pour le Mouvement", lignes)
+        self.assertIn("Recettes pour le Mouvement", lignes)
+        ligne = lignes["Recettes pour le Mouvement"]
+        parent = next(l for l in lignes.values() if l["id"] == ligne["pid"])
+        self.assertIn("hors bilan", parent["label"])
+        self.assertNotIn(ligne["pid"], (lignes.get("Crédit", {}).get("id"), lignes.get("Débit", {}).get("id")))
+
+    def test_budget_hors_bilan_affiche_sans_etre_compte(self):
+        """ Régression (#204) : un montant budgété sur une catégorie hors bilan
+            disparaissait du tableau sans aucune mention """
+        solde_avant = self.lignes_par_label(self.resultats())["SOLDE GENERAL"]["budgete"]
+        categorie = ComptaCategorie.objects.get(nom="Recettes pour le Mouvement")
+        ComptaCategorieBudget.objects.create(budget=self.budget, categorie=categorie, montant=D("1000.00"))
+
+        lignes, totaux = self.vue().Get_resultats({"budget": self.budget})
+        lignes = self.lignes_par_label(lignes)
+        self.assertEqual(lignes["Recettes pour le Mouvement"]["budgete"], 1000.0)
+        self.assertEqual(lignes["SOLDE GENERAL"]["budgete"], solde_avant)
+        self.assertEqual(totaux["budget_hors_bilan"], D("1000.00"))
 
     def test_hors_bilan_affiche_sans_etre_compte(self):
         totaux = self.vue().Get_resultats({"budget": self.budget})[1]
@@ -544,6 +562,40 @@ class TestBilanOrganisateur(RapportsMixin, TestCase):
 
         self.assertEqual(contexte["ligne_resultat"]["montants"][0], totaux["resultat_projet"])
 
+    def test_resultat_inclut_les_operations_non_ventilees(self):
+        """ Régression (#204) : le Bilan organisateur ignorait les opérations non
+            ventilées, que le Bilan financier compte : 500 € d'écart entre les deux """
+        from comptabilite.views import suivi_compta
+        resultat_avant = self.resultats()["ligne_resultat"]["montants"][0]
+        self.creer_operation_non_ventilee(montant="500.00")
+        contexte = self.resultats()
+        self.assertEqual(contexte["ligne_resultat"]["montants"][0], resultat_avant + D("500.00"))
+
+        vue_bilan = suivi_compta.View()
+        vue_bilan.request = self.requete()
+        totaux = vue_bilan.Get_resultats({
+            "structures": Structure.objects.filter(pk=self.structure.pk),
+            "periode": "2026-01-01;2026-12-31"})[4]
+        self.assertEqual(contexte["ligne_resultat"]["montants"][0], totaux["resultat_projet"])
+
+    def test_bilan_financier_signale_les_comptes_sans_structure(self):
+        """ #204 : les opérations d'un compte sans structure n'entrent dans aucun
+            bilan, la page doit au moins le signaler """
+        from comptabilite.views import suivi_compta
+        compte_orphelin = CompteBancaire.objects.create(nom="Compte orphelin", structure=None)
+        ComptaOperation.objects.create(
+            compte=compte_orphelin, type="credit", date=datetime.date(2026, 7, 7),
+            montant=D("42.00"), libelle="Hors perimetre", mode=self.mode)
+        CompteBancaire.objects.create(nom="Compte orphelin vide", structure=None)
+
+        vue_bilan = suivi_compta.View()
+        vue_bilan.request = self.requete()
+        totaux = vue_bilan.Get_resultats({
+            "structures": Structure.objects.filter(pk=self.structure.pk),
+            "periode": "2026-01-01;2026-12-31"})[4]
+        self.assertEqual(totaux["comptes_sans_structure"],
+                         [{"nom": "Compte orphelin", "nbre_operations": 1, "solde": D("42.00")}])
+
     def test_une_colonne_par_structure_et_total(self):
         structures = Structure.objects.filter(pk__in=[self.structure.pk, self.autre_structure.pk])
         contexte = self.resultats(structures=structures)
@@ -579,3 +631,36 @@ class TestBilanOrganisateur(RapportsMixin, TestCase):
         proposees = list(formulaire.fields["structures"].queryset.values_list("pk", flat=True))
         self.assertIn(self.structure.pk, proposees)
         self.assertNotIn(etrangere.pk, proposees)
+
+
+class TestExportExcel(RapportsMixin, TestCase):
+    """ #204 : l'export Excel inventait des numéros de pièce et triait les numéros
+        en texte (1, 10, 2) au sein d'une même journée """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.creer_donnees()
+        cls.compte_export = CompteBancaire.objects.create(nom="Compte Export", structure=cls.structure)
+        for num_piece in ("10", "2", "", "1"):
+            ComptaOperation.objects.create(
+                compte=cls.compte_export, type="credit", date=datetime.date(2026, 8, 1),
+                montant=D("5.00"), libelle="Piece %s" % (num_piece or "vide"), num_piece=num_piece or None,
+                mode=cls.mode)
+
+    def exporteur(self):
+        from comptabilite.utils.utils_export_compta import Exporter
+        return Exporter(compte=self.compte_export, date_debut=datetime.date(2026, 1, 1),
+                        date_fin=datetime.date(2026, 12, 31), structures=[self.structure.pk])
+
+    def test_tri_humain_des_numeros_de_piece(self):
+        operations = self.exporteur().Get_operations(type_operation="credit")
+        self.assertEqual([op.num_piece for op in operations], ["1", "2", "10", None])
+
+    def test_pas_de_numero_invente(self):
+        import io, re, zipfile
+        contenu = self.exporteur().Generer()
+        with zipfile.ZipFile(io.BytesIO(contenu)) as archive:
+            feuille = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        # 4e opération (ligne 6 d'Excel) : sans numéro, la cellule N° reste vide
+        cellule = re.search(r'<c r="B6"[^>]*?(/>|>.*?</c>)', feuille).group(0)
+        self.assertNotIn("<v>", cellule)

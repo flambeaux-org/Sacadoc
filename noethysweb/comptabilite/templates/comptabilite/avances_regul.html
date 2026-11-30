@@ -48,7 +48,7 @@
                 success: function(data){
                     if(data.success){
                         alert(data.message);
-                        window.location.href = "{% url 'operations_tresorerie_liste' %}";
+                        window.location.href = "{{ view.get_success_url|escapejs }}";
                     } else {
                         alert(data.message);
                     }

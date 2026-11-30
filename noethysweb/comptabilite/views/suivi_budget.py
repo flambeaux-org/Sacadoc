@@ -64,6 +64,11 @@ class View(CustomView, TemplateView):
         total_hors_bilan = ComptaVentilation.objects.filter(
             condition_realise, categorie__bilan=False).aggregate(total=Sum("montant"))["total"] or decimal.Decimal(0)
 
+        # Réalisé des catégories hors bilan, par catégorie : affiché à part avec leur budget
+        dict_realise_hors_bilan = {
+            v["categorie"]: v["total"] for v in ComptaVentilation.objects.filter(condition_realise, categorie__bilan=False)
+            .values("categorie").annotate(total=Sum("montant")) if v["categorie"]}
+
         # 3. CATÉGORIES AFFICHÉES : celles visibles par l'utilisateur, auxquelles on ajoute
         # celles réellement mouvementées ou budgétées. Sans cela, une catégorie rattachée à
         # une autre structure disparaissait du tableau ET de ses totaux, alors que l'argent
@@ -217,6 +222,55 @@ class View(CustomView, TemplateView):
             "ecart": float(_arrondi(total_ecart)),
         })
 
+        # Catégories hors bilan budgétées ou mouvementées : elles restent en dehors du
+        # résultat (comme au Bilan financier), mais leur budget ne doit pas disparaître
+        # sans mention. Elles sont listées dans des regroupements à part, non comptés.
+        categories_hors_bilan = sorted(
+            ComptaCategorie.objects.filter(
+                pk__in=set(dict_realise_hors_bilan) | set(dict_budgete), bilan=False),
+            key=utils_compta.Cle_tri_categorie)
+        regroupements_hors_bilan = {}
+        # Soldes signés (crédit - débit), comme le résultat, pour le bloc Résultat
+        resultat_hors_bilan, budget_hors_bilan = decimal.Decimal(0), decimal.Decimal(0)
+        for categorie in categories_hors_bilan:
+            budgete = dict_budgete.get(categorie.pk, decimal.Decimal(0))
+            realise = dict_realise_hors_bilan.get(categorie.pk, decimal.Decimal(0))
+            if budgete == 0 and realise == 0:
+                continue
+            signe = 1 if categorie.type == "credit" else -1
+            resultat_hors_bilan += signe * realise
+            budget_hors_bilan += signe * budgete
+            if categorie.type not in regroupements_hors_bilan:
+                regroupements_hors_bilan[categorie.type] = {
+                    "id": 5000000 + len(regroupements_hors_bilan),
+                    "pid": 0,
+                    "regroupement": True,
+                    "label": f"{categorie.get_type_display()} hors bilan (non compté)",
+                    "realise": decimal.Decimal(0),
+                    "budgete": decimal.Decimal(0),
+                }
+                lignes.append(regroupements_hors_bilan[categorie.type])
+            regroupement = regroupements_hors_bilan[categorie.type]
+            regroupement["realise"] += realise
+            regroupement["budgete"] += budgete
+            Ajouter_en_fin_de_groupe({
+                "id": categorie.pk,
+                "pid": regroupement["id"],
+                "regroupement": False,
+                "label": categorie.nom,
+                "realise": float(_arrondi(realise)),
+                "budgete": float(_arrondi(budgete)),
+                "pourcentage": Get_pourcentage(realise, budgete),
+                "ecart": float(_arrondi(Get_ecart(categorie.type, realise, budgete))),
+            }, regroupement)
+
+        for type_key, reg_line in regroupements_hors_bilan.items():
+            t_realise, t_budgete = reg_line["realise"], reg_line["budgete"]
+            reg_line["realise"] = float(_arrondi(t_realise))
+            reg_line["budgete"] = float(_arrondi(t_budgete))
+            reg_line["pourcentage"] = Get_pourcentage(t_realise, t_budgete)
+            reg_line["ecart"] = float(_arrondi(Get_ecart(type_key, t_realise, t_budgete)))
+
         # --- Totaux de la page : résultat du projet et contrepoint bancaire ---
         solde_bancaire = utils_rapprochement.Get_solde_bancaire(comptes, date_fin=budget.date_fin)
         # Le réalisé couvre la période du budget : on le compare à la variation
@@ -235,6 +289,9 @@ class View(CustomView, TemplateView):
             "resultat_budgete": _arrondi(total_budgete),
             "ecart_resultat": _arrondi(total_ecart),
             "total_hors_bilan": _arrondi(total_hors_bilan),
+            "resultat_hors_bilan": _arrondi(resultat_hors_bilan),
+            "budget_hors_bilan": _arrondi(budget_hors_bilan),
+            "categories_hors_bilan": bool(regroupements_hors_bilan),
             "solde_bancaire": _arrondi(solde_bancaire),
             "mouvements_bancaires": _arrondi(mouvements_bancaires),
             # Comme au Bilan financier : ces recettes comptent dans le résultat mais ne

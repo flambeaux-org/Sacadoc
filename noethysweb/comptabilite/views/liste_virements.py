@@ -48,6 +48,13 @@ class Page(crud.Page):
         return super().form_valid(form)
 
     def get_success_url(self):
+        """ Renvoie vers la page d'origine si elle est connue (Vérification comptable...),
+            sinon vers la liste des opérations de trésorerie """
+        if "SaveAndNew" in self.request.POST:
+            return reverse_lazy(self.url_ajouter)
+        next = crud.Get_url_next(self.request)
+        if next:
+            return next
         return reverse_lazy("operations_tresorerie_liste")
 
 

@@ -53,6 +53,19 @@
                         </table>
                     </div>
                 </div>
+
+                {% if totaux.comptes_sans_structure %}
+                    <div class="alert alert-warning" style="padding:10px;">
+                        <i class="fa fa-exclamation-triangle margin-r-5"></i>
+                        <b>Comptes sans structure</b> : leurs opérations ne figurent dans aucun bilan.
+                        Rattachez-les à une structure pour les inclure.
+                        <ul style="margin:6px 0 0 0; padding-left:18px;">
+                            {% for compte in totaux.comptes_sans_structure %}
+                                <li>{{ compte.nom }} : {{ compte.nbre_operations }} opération{{ compte.nbre_operations|pluralize }}, solde {{ compte.solde }} €</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
             {% endif %}
 
             <p class="form-text">
