@@ -22,7 +22,7 @@ class View(CustomView, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super(View, self).get_context_data(**kwargs)
-        context['page_titre'] = "Suivi des finances"
+        context['page_titre'] = "Bilan financier"
         context['afficher_menu_brothers'] = True
         if "form_parametres" not in kwargs:
             context['form_parametres'] = Formulaire(request=self.request)
