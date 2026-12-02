@@ -1,3 +1,7 @@
+Version 1.3.5.7.2 (02/12/2026)
+- problème solde inscriptions dans le resume de la fiche famille
+- problème vérif compta liste des soldes.
+
 Version 1.3.5.7.1 (30/11/2026)
 - ajout bouton + dans ajout règlement pour ajout presta rapide 
 

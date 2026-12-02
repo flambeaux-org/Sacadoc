@@ -14,7 +14,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from core.models import (Activite, ComptaAnalytique, ComptaAvance, ComptaCategorie, ComptaOperation,
-                         ComptaVentilation, ComptaVirement, CompteBancaire, Deduction, Famille,
+                         ComptaVentilation, ComptaVirement, CompteBancaire, Deduction, Famille, Groupe, Inscription,
                          ModeleImpression, ModeReglement, Payeur, Prestation, Reglement, Structure,
                          TypeDeduction, Utilisateur,
                          Ventilation)
@@ -962,7 +962,7 @@ class TestTriNumeroPiece(ComptaFictiveMixin, TestCase):
 
 
 class TestSoldesActivites(ComptaFictiveMixin, TestCase):
-    """ Synthèse par activité : facturé aux familles, réglé, reste dû """
+    """ Synthèse par activité, calquée sur la page "Liste des soldes" """
 
     @classmethod
     def setUpTestData(cls):
@@ -972,62 +972,88 @@ class TestSoldesActivites(ComptaFictiveMixin, TestCase):
                                                date_debut=datetime.date(2026, 7, 1),
                                                date_fin=datetime.date(2026, 7, 15))
 
-    def soldes(self):
+    def soldes(self, date_situation=None):
         from comptabilite.utils.utils_controles import Get_soldes_activites
-        return Get_soldes_activites(self.compte.pk)
+        return Get_soldes_activites(self.compte.pk, date_situation=date_situation)
 
-    def facturer(self, montant, activite=None, regle=None):
+    def facturer(self, montant, activite=None, regle=None, date=None, inscrire=True):
+        activite = activite or self.activite
+        date = date or datetime.date(2026, 7, 1)
         famille = Famille.objects.create(nom="MARTIN")
+        if inscrire:
+            groupe, _ = Groupe.objects.get_or_create(activite=activite, nom="Groupe", ordre=1)
+            Inscription.objects.create(famille=famille, individu=self.individu_inscrit(),
+                                       activite=activite, groupe=groupe,
+                                       date_debut=datetime.date(2026, 1, 1))
         prestation = Prestation.objects.create(
-            famille=famille, activite=activite or self.activite, categorie="autre",
-            label="Sejour", date=datetime.date(2026, 7, 1), date_valeur=datetime.date(2026, 7, 1),
-            montant=D(montant), montant_initial=D(montant))
+            famille=famille, activite=activite, categorie="autre", label="Sejour",
+            date=date, date_valeur=date, montant=D(montant), montant_initial=D(montant))
         if regle:
             payeur = Payeur.objects.create(famille=famille, nom=famille.nom)
             modele = ModeleImpression.objects.create(nom="Recu", categorie="reglement")
             reglement = Reglement.objects.create(
-                famille=famille, date=datetime.date(2026, 7, 2), mode=self.mode,
-                payeur=payeur, modelimp=modele, montant=D(regle), compte=self.compte)
+                famille=famille, date=date, mode=self.mode, payeur=payeur,
+                modelimp=modele, montant=D(regle), compte=self.compte)
             Ventilation.objects.create(famille=famille, reglement=reglement,
                                        prestation=prestation, montant=D(regle))
         return prestation
 
+    def individu_inscrit(self):
+        from core.models import Individu
+        return Individu.objects.create(nom="ENFANT", prenom="Test")
+
     def test_solde_dune_activite(self):
+        """ Convention de Liste des soldes : règlements - prestations """
         self.facturer("300.00", regle="120.00")
-        ligne = self.soldes()[0]
+        ligne = self.soldes()["lignes"][0]
         self.assertEqual(ligne["nom"], "Camp 2026")
         self.assertEqual(ligne["facture"], D("300.00"))
         self.assertEqual(ligne["regle"], D("120.00"))
         self.assertEqual(ligne["solde"], D("-180.00"))
 
-    def test_activite_sans_prestation_ecartee(self):
-        """ Inutile d'afficher une activité qui n'a jamais rien facturé """
-        Activite.objects.create(nom="Camp vide", structure=self.structure)
-        self.facturer("300.00")
-        self.assertEqual([l["nom"] for l in self.soldes()], ["Camp 2026"])
+    def test_prestation_non_echue_ignoree(self):
+        """ Comme Liste des soldes, on s'arrête à la date de situation """
+        self.facturer("300.00", date=datetime.date(2027, 1, 1))
+        self.assertEqual(self.soldes(date_situation=datetime.date(2026, 12, 31))["lignes"], [])
 
-    def test_activite_archivee_conservee(self):
-        """ Les impayés s'attardent justement sur les camps archivés """
+    def test_famille_non_inscrite_ignoree(self):
+        """ Liste des soldes ne retient que les familles inscrites à l'activité """
+        self.facturer("300.00", inscrire=False)
+        self.assertEqual(self.soldes()["lignes"], [])
+
+    def test_activite_archivee_hors_du_tableau_mais_signalee(self):
         archivee = Activite.objects.create(nom="Camp 2024", structure=self.structure, actif=False)
         self.facturer("100.00", activite=archivee)
-        lignes = {l["nom"]: l for l in self.soldes()}
-        self.assertIn("Camp 2024", lignes)
-        self.assertTrue(lignes["Camp 2024"]["archivee"])
+        resultat = self.soldes()
+        self.assertNotIn("Camp 2024", [l["nom"] for l in resultat["lignes"]])
+        self.assertEqual(resultat["archivees"]["solde"], D("-100.00"))
+        self.assertEqual(resultat["archivees"]["nbre"], 1)
 
     def test_activite_dune_autre_structure_exclue(self):
         autre = Structure.objects.create(nom="Autre groupe", actif=True)
         etrangere = Activite.objects.create(nom="Camp voisin", structure=autre)
         self.facturer("100.00", activite=etrangere)
-        self.assertNotIn("Camp voisin", [l["nom"] for l in self.soldes()])
+        self.assertNotIn("Camp voisin", [l["nom"] for l in self.soldes()["lignes"]])
 
     def test_compte_sans_structure(self):
         compte = CompteBancaire.objects.create(nom="Sans structure", structure=None)
         from comptabilite.utils.utils_controles import Get_soldes_activites
-        self.assertEqual(Get_soldes_activites(compte.pk), [])
+        self.assertEqual(Get_soldes_activites(compte.pk), {"lignes": [], "archivees": None})
 
-    def test_tri_par_solde_decroissant(self):
-        """ Les activités à traiter en premier """
-        petite = Activite.objects.create(nom="Petit camp", structure=self.structure)
-        self.facturer("50.00", activite=petite)
-        self.facturer("300.00")
-        self.assertEqual([l["nom"] for l in self.soldes()], ["Camp 2026", "Petit camp"])
+    def test_meme_resultat_que_liste_des_soldes(self):
+        """ Le total doit coller au calcul par famille de la page Liste des soldes """
+        from django.db.models import Sum
+        self.facturer("300.00", regle="120.00")
+        self.facturer("80.00", regle="80.00")
+        lignes = self.soldes()["lignes"]
+        ids = [l["activite"].pk for l in lignes]
+
+        familles_inscrites = Inscription.objects.filter(activite__in=ids).values("famille")
+        prestations = Prestation.objects.filter(
+            activite__in=ids, date__lte=datetime.date.today(), famille__in=familles_inscrites)
+        par_famille = {t["famille"]: t["total"] for t in prestations.values("famille").annotate(total=Sum("montant"))}
+        regle_famille = {t["famille"]: t["total"] for t in
+                         Ventilation.objects.filter(prestation__in=prestations).values("famille").annotate(total=Sum("montant"))}
+        attendu = sum((regle_famille.get(f, D(0)) - par_famille.get(f, D(0))
+                       for f in set(par_famille) | set(regle_famille)), D(0))
+        self.assertEqual(sum((l["solde"] for l in lignes), D(0)), attendu)

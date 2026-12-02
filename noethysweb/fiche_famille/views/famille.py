@@ -257,7 +257,11 @@ class Resume(Onglet, DetailView):
                 famille=idfamille,
                 activite__in=activites_accessibles)
             .annotate(
-                montant_total=Coalesce(Sum("montant"), Value(decimal.Decimal(0))),
+                # Le montant de la prestation ne doit surtout pas être agrégé : la
+                # jointure sur ventilation duplique la ligne autant de fois qu'il y a
+                # de règlements, et Sum("montant") comptait donc la prestation deux
+                # fois dès qu'elle était réglée en deux versements.
+                montant_total=F("montant"),
                 montant_regle=Coalesce(
                     Sum("ventilation__montant"),
                     Value(decimal.Decimal(0))

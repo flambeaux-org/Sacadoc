@@ -327,8 +327,10 @@ class Liste(Page, crud.Liste):
         context["controles_etat_global"] = etat_global
 
         # Synthèse des soldes par activité de la structure du compte
-        soldes_activites = utils_controles.Get_soldes_activites(idcompte)
+        resultat_soldes = utils_controles.Get_soldes_activites(idcompte)
+        soldes_activites = resultat_soldes["lignes"]
         context["soldes_activites"] = soldes_activites
+        context["soldes_activites_archivees"] = resultat_soldes["archivees"]
         solde_total = sum((ligne["solde"] for ligne in soldes_activites), decimal.Decimal(0))
         context["soldes_activites_totaux"] = {
             "facture": sum((ligne["facture"] for ligne in soldes_activites), decimal.Decimal(0)),

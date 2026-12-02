@@ -186,9 +186,9 @@
                             <p class="text-muted"><small>
                                 <i class="fa fa-info-circle"></i> Pour chaque activité de la structure de ce compte :
                                 ce qui a été facturé aux familles et ce qu'elles ont réglé.
-                                Comme dans <i>Liste des soldes</i>, le solde vaut règlements − prestations :
-                                <b>un solde négatif est un reste dû</b>. Les activités archivées sont
-                                conservées, les impayés s'y attardent.
+                                Même calcul que la page <i>Liste des soldes</i> : prestations échues à ce jour,
+                                familles inscrites, solde = règlements − prestations, donc
+                                <b>un solde négatif est un reste dû</b>.
                             </small></p>
                             <table class="table table-sm table-bordered" style="margin-bottom:0;">
                                 <thead>
@@ -204,8 +204,7 @@
                                         <tr>
                                             <td>
                                                 {{ ligne.nom }}
-                                                {% if ligne.archivee %}<span class="badge badge-secondary">archivée</span>{% endif %}
-                                            </td>
+                                                    </td>
                                             <td class="text-right">{{ ligne.facture|floatformat:2 }} €</td>
                                             <td class="text-right">{{ ligne.regle|floatformat:2 }} €</td>
                                             <td class="text-right {% if ligne.solde < 0 %}text-red{% elif ligne.solde > 0 %}text-orange{% endif %}">
@@ -221,6 +220,14 @@
                                     </tr>
                                 </tbody>
                             </table>
+                            {% if soldes_activites_archivees %}
+                                <p class="text-muted" style="margin-top:8px;margin-bottom:0;"><small>
+                                    <i class="fa fa-archive margin-r-5"></i>
+                                    Non compté ci-dessus : {{ soldes_activites_archivees.nbre }} activité{{ soldes_activites_archivees.nbre|pluralize }}
+                                    archivée{{ soldes_activites_archivees.nbre|pluralize }} de cette structure laisse{{ soldes_activites_archivees.nbre|pluralize:"nt" }}
+                                    encore <b>{{ soldes_activites_archivees.solde|floatformat:2 }} €</b> de solde.
+                                </small></p>
+                            {% endif %}
                         </div>
                     </div>
                 {% endif %}

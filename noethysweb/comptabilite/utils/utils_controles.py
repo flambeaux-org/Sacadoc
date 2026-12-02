@@ -290,53 +290,75 @@ def Get_synthese(controles):
     return nbre_ok, nbre_erreurs, nbre_avertissements, etat_global
 
 
-def Get_soldes_activites(idcompte):
+def Get_soldes_activites(idcompte, date_situation=None):
     """
     Synthèse des soldes par activité, pour la structure du compte bancaire.
 
-    Pour chaque activité : ce qui a été facturé aux familles (prestations) et ce qu'elles
-    ont réglé (ventilations des règlements). Permet de repérer d'un coup d'œil une activité
-    dont les encaissements ne sont pas à jour.
+    Reprend exactement le calcul de la page "Liste des soldes" (facturation) :
+      - on ne retient que les prestations dont la date est atteinte (date de situation,
+        aujourd'hui par défaut) ;
+      - on se limite aux familles réellement inscrites à l'activité ;
+      - solde = règlements - prestations, donc un solde négatif est un reste dû.
 
-    Le solde suit la convention de la page "Liste des soldes" : règlements - prestations,
-    donc un solde négatif signale un reste dû par les familles.
-
-    Les activités archivées sont conservées : c'est justement sur elles que traînent les
-    impayés oubliés. Seules les activités sans aucune prestation sont écartées.
+    Les activités archivées sont écartées du tableau : elles traînent de vieux impayés
+    qui n'ont plus rien à voir avec le compte en cours. Leur montant est renvoyé à part
+    pour qu'il reste visible sans polluer le total.
     """
-    from core.models import Activite, Prestation, Ventilation
+    import datetime
+    from core.models import Activite, Inscription, Prestation, Ventilation
 
     compte = CompteBancaire.objects.filter(pk=idcompte).first()
     structure_id = compte.structure_id if compte else None
     if not structure_id:
-        return []
+        return {"lignes": [], "archivees": None}
 
-    activites = {activite.pk: activite
-                 for activite in Activite.objects_all.filter(structure_id=structure_id)}
-    if not activites:
-        return []
+    if date_situation is None:
+        date_situation = datetime.date.today()
 
-    factures = {ligne["activite"]: ligne["total"] or ZERO for ligne in
-                Prestation.objects.filter(activite__in=activites).values("activite").annotate(total=Sum("montant"))}
-    regles = {ligne["prestation__activite"]: ligne["total"] or ZERO for ligne in
-              Ventilation.objects.filter(prestation__activite__in=activites)
-              .values("prestation__activite").annotate(total=Sum("montant"))}
+    def Totaux(activites):
+        """ Renvoie {idactivite: (facture, regle)} avec le filtrage de Liste des soldes """
+        if not activites:
+            return {}
+        familles_inscrites = Inscription.objects.filter(activite__in=activites).values("famille")
+        prestations = Prestation.objects.filter(
+            activite__in=activites, date__lte=date_situation, famille__in=familles_inscrites)
+        factures = {ligne["activite"]: ligne["total"] or ZERO for ligne in
+                    prestations.values("activite").annotate(total=Sum("montant"))}
+        regles = {ligne["prestation__activite"]: ligne["total"] or ZERO for ligne in
+                  Ventilation.objects.filter(prestation__in=prestations)
+                  .values("prestation__activite").annotate(total=Sum("montant"))}
+        return {idactivite: (Arrondi(factures.get(idactivite, ZERO)), Arrondi(regles.get(idactivite, ZERO)))
+                for idactivite in set(factures) | set(regles)}
+
+    actives = {activite.pk: activite for activite in
+               Activite.objects_all.filter(structure_id=structure_id, actif=True)}
+    archivees = {activite.pk: activite for activite in
+                 Activite.objects_all.filter(structure_id=structure_id, actif=False)}
 
     lignes = []
-    for idactivite, activite in activites.items():
-        facture = Arrondi(factures.get(idactivite, ZERO))
-        regle = Arrondi(regles.get(idactivite, ZERO))
+    for idactivite, (facture, regle) in Totaux(list(actives)).items():
         if not facture and not regle:
             continue
         lignes.append({
-            "activite": activite,
-            "nom": activite.nom,
-            "archivee": not activite.actif,
+            "activite": actives[idactivite],
+            "nom": actives[idactivite].nom,
             "facture": facture,
             "regle": regle,
             "solde": regle - facture,
         })
-
-    # Les activités au solde le plus élevé en premier : ce sont celles à traiter
+    # Les activités dont le solde s'écarte le plus en premier : ce sont celles à traiter
     lignes.sort(key=lambda ligne: (-abs(ligne["solde"]), ligne["nom"]))
-    return lignes
+
+    totaux_archivees = Totaux(list(archivees))
+    facture_arch = sum((f for f, _ in totaux_archivees.values()), ZERO)
+    regle_arch = sum((r for _, r in totaux_archivees.values()), ZERO)
+    resume_archivees = None
+    if facture_arch - regle_arch:
+        resume_archivees = {
+            "nbre": len([1 for f, r in totaux_archivees.values() if f - r]),
+            "facture": facture_arch,
+            "regle": regle_arch,
+            "solde": regle_arch - facture_arch,
+        }
+
+    return {"lignes": lignes, "archivees": resume_archivees}
