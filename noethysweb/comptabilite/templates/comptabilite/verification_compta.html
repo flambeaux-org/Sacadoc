@@ -163,6 +163,68 @@
                     </div>
                 {% endif %}
 
+                {# Synthèse des soldes par activité de la structure du compte #}
+                {% if soldes_activites %}
+                    <div class="card card-secondary card-outline collapsed-card" style="margin-bottom:12px;">
+                        <div class="card-header">
+                            <h3 class="card-title">
+                                <i class="fa fa-balance-scale margin-r-5"></i>
+                                Soldes des activités — {{ soldes_activites|length }} activité{{ soldes_activites|length|pluralize }}
+                                {% if soldes_activites_totaux.solde < 0 %}
+                                    <span class="text-red">(reste dû : {{ soldes_activites_totaux.reste_du|floatformat:2 }} €)</span>
+                                {% elif soldes_activites_totaux.solde > 0 %}
+                                    <span class="text-orange">(trop-perçu : {{ soldes_activites_totaux.solde|floatformat:2 }} €)</span>
+                                {% else %}
+                                    <span class="text-green">(tout est réglé)</span>
+                                {% endif %}
+                            </h3>
+                            <div class="card-tools">
+                                <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fa fa-plus"></i></button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted"><small>
+                                <i class="fa fa-info-circle"></i> Pour chaque activité de la structure de ce compte :
+                                ce qui a été facturé aux familles et ce qu'elles ont réglé.
+                                Comme dans <i>Liste des soldes</i>, le solde vaut règlements − prestations :
+                                <b>un solde négatif est un reste dû</b>. Les activités archivées sont
+                                conservées, les impayés s'y attardent.
+                            </small></p>
+                            <table class="table table-sm table-bordered" style="margin-bottom:0;">
+                                <thead>
+                                    <tr>
+                                        <th>Activité</th>
+                                        <th class="text-right" style="width:120px;">Facturé</th>
+                                        <th class="text-right" style="width:120px;">Réglé</th>
+                                        <th class="text-right" style="width:120px;">Solde</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for ligne in soldes_activites %}
+                                        <tr>
+                                            <td>
+                                                {{ ligne.nom }}
+                                                {% if ligne.archivee %}<span class="badge badge-secondary">archivée</span>{% endif %}
+                                            </td>
+                                            <td class="text-right">{{ ligne.facture|floatformat:2 }} €</td>
+                                            <td class="text-right">{{ ligne.regle|floatformat:2 }} €</td>
+                                            <td class="text-right {% if ligne.solde < 0 %}text-red{% elif ligne.solde > 0 %}text-orange{% endif %}">
+                                                <b>{{ ligne.solde|floatformat:2 }} €</b>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                    <tr class="bg-light">
+                                        <td><b>Total</b></td>
+                                        <td class="text-right"><b>{{ soldes_activites_totaux.facture|floatformat:2 }} €</b></td>
+                                        <td class="text-right"><b>{{ soldes_activites_totaux.regle|floatformat:2 }} €</b></td>
+                                        <td class="text-right"><b>{{ soldes_activites_totaux.solde|floatformat:2 }} €</b></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endif %}
+
                 {# Opérations qui ne passent pas sur le relevé bancaire #}
                 {% if operations_hors_releve %}
                     <div class="card card-secondary card-outline collapsed-card" style="margin-bottom:12px;">

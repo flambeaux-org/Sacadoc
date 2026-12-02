@@ -325,6 +325,18 @@ class Liste(Page, crud.Liste):
         context["controles_nbre_erreurs"] = nbre_erreurs
         context["controles_nbre_avertissements"] = nbre_avertissements
         context["controles_etat_global"] = etat_global
+
+        # Synthèse des soldes par activité de la structure du compte
+        soldes_activites = utils_controles.Get_soldes_activites(idcompte)
+        context["soldes_activites"] = soldes_activites
+        solde_total = sum((ligne["solde"] for ligne in soldes_activites), decimal.Decimal(0))
+        context["soldes_activites_totaux"] = {
+            "facture": sum((ligne["facture"] for ligne in soldes_activites), decimal.Decimal(0)),
+            "regle": sum((ligne["regle"] for ligne in soldes_activites), decimal.Decimal(0)),
+            "solde": solde_total,
+            # Montant positif à afficher quand les familles doivent encore de l'argent
+            "reste_du": -solde_total,
+        }
         return context
 
     class datatable_class(MyDatatable):

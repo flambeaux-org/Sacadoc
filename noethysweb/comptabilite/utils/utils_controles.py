@@ -288,3 +288,55 @@ def Get_synthese(controles):
     else:
         etat_global = "OK"
     return nbre_ok, nbre_erreurs, nbre_avertissements, etat_global
+
+
+def Get_soldes_activites(idcompte):
+    """
+    Synthèse des soldes par activité, pour la structure du compte bancaire.
+
+    Pour chaque activité : ce qui a été facturé aux familles (prestations) et ce qu'elles
+    ont réglé (ventilations des règlements). Permet de repérer d'un coup d'œil une activité
+    dont les encaissements ne sont pas à jour.
+
+    Le solde suit la convention de la page "Liste des soldes" : règlements - prestations,
+    donc un solde négatif signale un reste dû par les familles.
+
+    Les activités archivées sont conservées : c'est justement sur elles que traînent les
+    impayés oubliés. Seules les activités sans aucune prestation sont écartées.
+    """
+    from core.models import Activite, Prestation, Ventilation
+
+    compte = CompteBancaire.objects.filter(pk=idcompte).first()
+    structure_id = compte.structure_id if compte else None
+    if not structure_id:
+        return []
+
+    activites = {activite.pk: activite
+                 for activite in Activite.objects_all.filter(structure_id=structure_id)}
+    if not activites:
+        return []
+
+    factures = {ligne["activite"]: ligne["total"] or ZERO for ligne in
+                Prestation.objects.filter(activite__in=activites).values("activite").annotate(total=Sum("montant"))}
+    regles = {ligne["prestation__activite"]: ligne["total"] or ZERO for ligne in
+              Ventilation.objects.filter(prestation__activite__in=activites)
+              .values("prestation__activite").annotate(total=Sum("montant"))}
+
+    lignes = []
+    for idactivite, activite in activites.items():
+        facture = Arrondi(factures.get(idactivite, ZERO))
+        regle = Arrondi(regles.get(idactivite, ZERO))
+        if not facture and not regle:
+            continue
+        lignes.append({
+            "activite": activite,
+            "nom": activite.nom,
+            "archivee": not activite.actif,
+            "facture": facture,
+            "regle": regle,
+            "solde": regle - facture,
+        })
+
+    # Les activités au solde le plus élevé en premier : ce sont celles à traiter
+    lignes.sort(key=lambda ligne: (-abs(ligne["solde"]), ligne["nom"]))
+    return lignes
