@@ -248,7 +248,9 @@ def _Controle_deductions(idcompte):
         )
 
     deductions = list(
-        Deduction.objects.filter(label__structure_id=structure_id, remb=False)
+        # Seuls les types de déduction "payée par un tier" (TypeDeduction.remb) donnent
+        # lieu à un encaissement attendu : les autres ne sont pas à régulariser.
+        Deduction.objects.filter(label__structure_id=structure_id, label__remb=True, remb=False)
         .select_related("label", "famille").order_by("date", "pk")
     )
     for deduction in deductions:

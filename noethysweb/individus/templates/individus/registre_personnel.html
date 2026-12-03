@@ -1,0 +1,162 @@
+{% extends "core/crud/liste_in_box.html" %}
+{% load crispy_forms_tags %}
+{% load static %}
+{% load embed %}
+
+
+{% block contenu_page %}
+    {% embed 'core/box.html' %}
+        {% block box_titre %}{{ box_titre }}{% endblock %}
+        {% block box_introduction %}{{ box_introduction|safe }}{% endblock %}
+        {% block box_contenu %}
+
+            {# Sélection de l'activité : un seul registre par activité #}
+            <p>
+                <div class="input-group">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text">{{ label_categorie }}</span>
+                    </div>
+                    <select id="choix_categorie" class="form-control">
+                        {% for code, label in liste_categories %}
+                            <option {% if code == categorie %}selected{% endif %} value="{% url url_liste categorie=code %}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </p>
+
+            {% if registre %}
+
+                {# En-tête du registre : repris de la fiche de l'activité #}
+                <div class="row" style="margin-bottom:15px;">
+                    <div class="col-md-5">
+                        <span class="text-muted">Intitulé du séjour :</span> <b>{{ registre.intitule }}</b>
+                    </div>
+                    <div class="col-md-3">
+                        <span class="text-muted">Dates :</span>
+                        <b>{% if registre.dates %}{{ registre.dates }}{% else %}<span class="text-red">non renseignées</span>{% endif %}</b>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="text-muted">N° déclaration Jeunesse et Sports :</span>
+                        <b>{% if registre.num_declaration %}{{ registre.num_declaration }}{% else %}<span class="text-red">non renseigné</span>{% endif %}</b>
+                    </div>
+                    <div class="col-md-12">
+                        <small class="text-muted">
+                            Ces informations proviennent de la fiche de l'activité.
+                            <a href="{% url 'activites_generalites' idactivite=categorie %}">Les modifier</a>
+                        </small>
+                    </div>
+                </div>
+
+                {# Actions sur le registre #}
+                <p>
+                    <a class="btn btn-success" href="{{ url_rechercher }}">
+                        <i class="fa fa-search margin-r-5"></i> Ajouter depuis une fiche famille
+                    </a>
+                    <a class="btn btn-primary" href="{{ url_ajouter }}">
+                        <i class="fa fa-plus margin-r-5"></i> Ajouter une personne manuellement
+                    </a>
+                    <a class="btn btn-default" href="{{ url_pdf }}" target="_blank">
+                        <i class="fa fa-file-pdf-o margin-r-5"></i> Imprimer le registre (PDF)
+                    </a>
+                </p>
+
+                {# Synthèse des effectifs #}
+                {% if synthese %}
+                    <div class="card card-outline card-lightblue" style="margin-bottom:15px;">
+                        <div class="card-header"><h3 class="card-title">Synthèse des effectifs</h3>
+                            <div class="card-tools">
+                                <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fa fa-minus"></i></button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                {% for libelle, valeur in synthese %}
+                                    <div class="col-md-3 col-sm-6">
+                                        <span class="text-muted">{{ libelle }} :</span> <b>{{ valeur }}</b>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+
+                {# Coût URSSAF, calculé sur les assiettes forfaitaires des ACM #}
+                <div class="card card-outline card-lightblue" style="margin-bottom:15px;">
+                    <div class="card-header"><h3 class="card-title">Coût URSSAF (cotisations sur assiettes forfaitaires)</h3>
+                        <div class="card-tools">
+                            <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fa fa-minus"></i></button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        {% if not urssaf.bareme %}
+                            <p class="text-red">
+                                Aucun barème URSSAF n'est enregistré.
+                                <a href="{% url 'baremes_urssaf_ajouter' %}">Créer un barème</a> pour activer le calcul.
+                            </p>
+                        {% else %}
+                            <p class="text-muted">
+                                {{ urssaf.bareme }} — SMIC horaire {{ urssaf.bareme.smic_horaire }} €,
+                                total des taux {{ urssaf.bareme.taux_total|floatformat:"-3" }} %.
+                                Toute semaine entamée est due ; pour chaque fonction disposant des deux forfaits,
+                                le moins coûteux est retenu.
+                            </p>
+                            <table class="table table-sm table-striped" style="max-width:900px;">
+                                <thead>
+                                    <tr>
+                                        <th>Fonction</th><th class="text-right">Nombre</th><th class="text-right">Jours</th>
+                                        <th class="text-right">Semaines</th><th>Forfait</th>
+                                        <th class="text-right">Assiette</th><th class="text-right">Cotisation</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for detail in urssaf.fonctions %}
+                                        <tr>
+                                            <td>{{ detail.fonction.nom }}</td>
+                                            <td class="text-right">{{ detail.nombre }}</td>
+                                            <td class="text-right">{{ detail.nbre_jours }}</td>
+                                            <td class="text-right">{{ detail.nbre_semaines }}</td>
+                                            <td>{{ detail.base }}</td>
+                                            <td class="text-right">{{ detail.assiette|floatformat:2 }} €</td>
+                                            <td class="text-right">{{ detail.cotisation|floatformat:2 }} €</td>
+                                        </tr>
+                                    {% empty %}
+                                        <tr><td colspan="7" class="text-muted">Aucune personne calculable pour le moment.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th colspan="5">Total ({{ urssaf.nbre_calcules }} personne(s))</th>
+                                        <th class="text-right">{{ urssaf.total_assiette|floatformat:2 }} €</th>
+                                        <th class="text-right">{{ urssaf.total|floatformat:2 }} €</th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                            {% if urssaf.exclusions %}
+                                <p class="text-red"><b>Personnes non prises en compte :</b></p>
+                                <ul class="text-muted">
+                                    {% for exclusion in urssaf.exclusions %}
+                                        <li>{{ exclusion.ligne }} — {{ exclusion.motif }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+
+            {% endif %}
+
+            {% embed 'core/crud/liste.html' %}
+            {% endembed %}
+
+            <script>
+                $(document).ready(function() {
+                    $('#choix_categorie').change(function() {
+                        window.location.href = $(this).val();
+                    });
+                });
+            </script>
+
+        {% endblock box_contenu %}
+        {% block box_conclusion %}{{ box_conclusion|safe }}{% endblock %}
+    {% endembed %}
+{% endblock contenu_page %}

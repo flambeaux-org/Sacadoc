@@ -305,9 +305,10 @@ class TestControles(ComptaFictiveMixin, TestCase):
         self.assertNotIn(self.op_stripe_a, c["detail"])
         self.assertNotIn(self.op_stripe_b, c["detail"])
 
-    def creer_deduction(self, montant="20.00", remb=False):
+    def creer_deduction(self, montant="20.00", remb=False, paye_par_tier=True):
         """ Une déduction accordée à une famille, rattachée à la structure du compte """
-        type_deduction = TypeDeduction.objects.create(nom="Fond d'aide", structure=self.structure)
+        type_deduction = TypeDeduction.objects.create(nom="Fond d'aide", structure=self.structure,
+                                                      remb=paye_par_tier)
         famille = Famille.objects.create(nom="MARTIN")
         prestation = Prestation.objects.create(date=datetime.date(2026, 3, 1), label="Sejour",
                                                famille=famille, montant=D("100.00"))
@@ -330,6 +331,14 @@ class TestControles(ComptaFictiveMixin, TestCase):
 
     def test_deduction_regularisee_non_signalee(self):
         self.creer_deduction(remb=True)
+        c = self.controle_deductions()
+        self.assertEqual(c["etat"], "OK")
+        self.assertEqual(c["detail"], [])
+
+    def test_deduction_non_payee_par_un_tier_ignoree(self):
+        # Seules les déductions dont le type est coché "payée par un tier" donnent lieu
+        # à un encaissement attendu : les autres ne sont pas à régulariser.
+        self.creer_deduction(paye_par_tier=False)
         c = self.controle_deductions()
         self.assertEqual(c["etat"], "OK")
         self.assertEqual(c["detail"], [])
