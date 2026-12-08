@@ -31,6 +31,9 @@ class Formulaire(FormulaireBase, forms.Form):
         required=True,
         label="Mode de règlement"
     )
+    # Identifie la régularisation à modifier. Vide = création d'une nouvelle : sans ce
+    # champ, la vue devait deviner d'après (personne, compte) et écrasait la précédente.
+    regul_id = forms.IntegerField(required=False, widget=forms.HiddenInput())
     def __init__(self, *args, **kwargs):
         super(Formulaire, self).__init__(*args, **kwargs)
         self.helper = FormHelper()
@@ -56,7 +59,8 @@ class Formulaire(FormulaireBase, forms.Form):
             Field("date"),
             HTML(                "<div id='total_operations' style='margin-bottom:20px; font-weight:bold; text-align:center;'>Montant total : 0,00 €</div>"),
             Field("operations"),
-            Field("mode_id")
+            Field("mode_id"),
+            Field("regul_id"),
         )
 
     @staticmethod

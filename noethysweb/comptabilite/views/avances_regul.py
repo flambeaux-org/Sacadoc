@@ -49,12 +49,19 @@ def Exporter(request):
         return JsonResponse({'success': False,'message': "Les opérations concernent plusieurs comptes bancaires."})
     compte_type = compte_ids.pop()
 
-    # Récupérer l'opération de régularisation existante, si elle existe
-    existing_regul = ComptaOperation.objects.filter(
-        regul_avance=True,
-        avance_id=avance_type,
-        compte_id=compte_type
-    ).first()
+    # La régularisation à modifier est désignée explicitement par le formulaire.
+    # La deviner d'après (personne, compte) limitait à une seule régularisation par
+    # personne et par compte : la seconde écrasait la première.
+    regul_id_demande = request.POST.get("regul_id") or None
+    existing_regul = None
+    if regul_id_demande:
+        existing_regul = ComptaOperation.objects.filter(
+            pk=regul_id_demande,
+            regul_avance=True,
+            compte__in=CompteBancaire.objects.filter(condition_structure),
+        ).first()
+        if not existing_regul:
+            return JsonResponse({'success': False, 'message': "La régularisation à modifier est introuvable."})
 
     with transaction.atomic():
         if existing_regul:
@@ -82,6 +89,9 @@ def Exporter(request):
             existing_regul.type = inverse_type
             existing_regul.date = nouvelle_date
             existing_regul.mode = mode_obj
+            # Les opérations retenues peuvent avoir changé de personne ou de compte
+            existing_regul.avance_id = avance_type
+            existing_regul.compte_id = compte_type
             existing_regul.save()
         else:
             # Pas de régularisation existante → créer une nouvelle
@@ -182,6 +192,8 @@ class Modifier(RetourMixin, CustomView, TemplateView):
                         "date": regul_op.date,
                         "mode_id": regul_op.mode.pk if regul_op.mode else None,
                         "operations": linked_ops_ids,
+                        # Sans cet identifiant, Exporter créerait une nouvelle régularisation
+                        "regul_id": regul_op.pk,
                     }
                 )
                 context['form'].fields['operations'].queryset = qs.distinct()
