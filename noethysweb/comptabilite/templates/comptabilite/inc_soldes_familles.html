@@ -1,0 +1,27 @@
+{% comment %}
+    Cellule « reste dû » ou « trop-perçu » : le nombre de familles déplie la liste cliquable.
+    Paramètres : montant, familles, sens ("du" ou "avoir"), identifiant (pk d'activité ou "total"), couleur.
+    {# ... #} ne tient que sur une ligne : sur deux, Django l'affiche tel quel.
+{% endcomment %}
+<td class="text-right {% if montant %}{{ couleur }}{% endif %}">
+    {% if montant %}
+        <b>{{ montant|floatformat:2 }} €</b><br>
+        <a href="#" class="small text-muted" data-toggle="collapse" data-target="#familles_{{ sens }}_{{ identifiant }}"
+           title="Voir les familles concernées">
+            <i class="fa fa-caret-down"></i> {{ familles|length }} fam.
+        </a>
+        <div class="collapse text-left" id="familles_{{ sens }}_{{ identifiant }}">
+            <ul class="small" style="margin:5px 0 0 0;padding-left:16px;font-weight:normal;">
+                {% for famille in familles|slice:":50" %}
+                    <li>
+                        <a href="{{ famille.url }}" title="Ouvrir les prestations de la famille">{{ famille.nom }}</a>
+                        — {{ famille.montant|floatformat:2 }} €
+                    </li>
+                {% endfor %}
+                {% if familles|length > 50 %}
+                    <li><i>… liste tronquée aux 50 premières sur {{ familles|length }}.</i></li>
+                {% endif %}
+            </ul>
+        </div>
+    {% else %}—{% endif %}
+</td>

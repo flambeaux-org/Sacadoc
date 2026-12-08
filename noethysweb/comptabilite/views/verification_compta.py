@@ -156,6 +156,13 @@ def Get_html_totaux(idcompte, date_debut=None, date_fin=None, solde_releve=None,
     )
 
 
+def Familles_concernees(lignes, cle):
+    """ Familles d'un même sens (débitrices ou créditrices) sur toutes les activités """
+    familles = [famille for ligne in lignes for famille in ligne[cle]]
+    familles.sort(key=lambda famille: (-famille["montant"], famille["nom"]))
+    return familles
+
+
 @require_POST
 def Verifier_operation_ajax(request):
     """ Vue Ajax pour modifier le statut de vérification d'une ou plusieurs opérations """
@@ -331,13 +338,26 @@ class Liste(Page, crud.Liste):
         soldes_activites = resultat_soldes["lignes"]
         context["soldes_activites"] = soldes_activites
         context["soldes_activites_archivees"] = resultat_soldes["archivees"]
-        solde_total = sum((ligne["solde"] for ligne in soldes_activites), decimal.Decimal(0))
+        def Total(cle):
+            return sum((ligne[cle] for ligne in soldes_activites), decimal.Decimal(0))
+
+        solde_total = Total("solde")
         context["soldes_activites_totaux"] = {
-            "facture": sum((ligne["facture"] for ligne in soldes_activites), decimal.Decimal(0)),
-            "regle": sum((ligne["regle"] for ligne in soldes_activites), decimal.Decimal(0)),
+            "facture": Total("facture"),
+            "regle": Total("regle"),
             "solde": solde_total,
             # Montant positif à afficher quand les familles doivent encore de l'argent
             "reste_du": -solde_total,
+            # Dû et trop-perçu ne se compensent pas : un solde net nul peut cacher
+            # une famille à relancer et une autre à rembourser.
+            "du": Total("du"),
+            "avoir": Total("avoir"),
+            "nbre_debiteurs": sum(ligne["nbre_debiteurs"] for ligne in soldes_activites),
+            "nbre_crediteurs": sum(ligne["nbre_crediteurs"] for ligne in soldes_activites),
+            # Une même famille peut apparaître sur plusieurs activités : la ligne de total
+            # cumule les écarts, pas les familles.
+            "debiteurs": Familles_concernees(soldes_activites, "debiteurs"),
+            "crediteurs": Familles_concernees(soldes_activites, "crediteurs"),
         }
         return context
 

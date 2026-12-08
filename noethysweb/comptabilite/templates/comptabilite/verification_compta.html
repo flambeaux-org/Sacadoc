@@ -170,11 +170,13 @@
                             <h3 class="card-title">
                                 <i class="fa fa-balance-scale margin-r-5"></i>
                                 Soldes des activités — {{ soldes_activites|length }} activité{{ soldes_activites|length|pluralize }}
-                                {% if soldes_activites_totaux.solde < 0 %}
-                                    <span class="text-red">(reste dû : {{ soldes_activites_totaux.reste_du|floatformat:2 }} €)</span>
-                                {% elif soldes_activites_totaux.solde > 0 %}
-                                    <span class="text-orange">(trop-perçu : {{ soldes_activites_totaux.solde|floatformat:2 }} €)</span>
-                                {% else %}
+                                {% if soldes_activites_totaux.du %}
+                                    <span class="text-red">(reste dû : {{ soldes_activites_totaux.du|floatformat:2 }} €)</span>
+                                {% endif %}
+                                {% if soldes_activites_totaux.avoir %}
+                                    <span class="text-orange">(trop-perçu : {{ soldes_activites_totaux.avoir|floatformat:2 }} €)</span>
+                                {% endif %}
+                                {% if not soldes_activites_totaux.du and not soldes_activites_totaux.avoir %}
                                     <span class="text-green">(tout est réglé)</span>
                                 {% endif %}
                             </h3>
@@ -189,26 +191,31 @@
                                 Même calcul que la page <i>Liste des soldes</i> : prestations échues à ce jour,
                                 familles inscrites, solde = règlements − prestations, donc
                                 <b>un solde négatif est un reste dû</b>.
+                                Les colonnes <i>Reste dû</i> et <i>Trop-perçu</i> détaillent le solde famille par
+                                famille : elles ne se compensent pas, un solde nul peut cacher une famille à
+                                relancer et une autre à rembourser.
                             </small></p>
                             <table class="table table-sm table-bordered" style="margin-bottom:0;">
                                 <thead>
                                     <tr>
                                         <th>Activité</th>
-                                        <th class="text-right" style="width:120px;">Facturé</th>
-                                        <th class="text-right" style="width:120px;">Réglé</th>
-                                        <th class="text-right" style="width:120px;">Solde</th>
+                                        <th class="text-right" style="width:110px;">Facturé</th>
+                                        <th class="text-right" style="width:110px;">Réglé</th>
+                                        <th class="text-right" style="width:120px;">Reste dû</th>
+                                        <th class="text-right" style="width:120px;">Trop-perçu</th>
+                                        <th class="text-right" style="width:110px;">Solde net</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for ligne in soldes_activites %}
                                         <tr>
-                                            <td>
-                                                {{ ligne.nom }}
-                                                    </td>
+                                            <td>{{ ligne.nom }}</td>
                                             <td class="text-right">{{ ligne.facture|floatformat:2 }} €</td>
                                             <td class="text-right">{{ ligne.regle|floatformat:2 }} €</td>
+                                            {% include "comptabilite/inc_soldes_familles.html" with montant=ligne.du familles=ligne.debiteurs sens="du" identifiant=ligne.activite.pk couleur="text-red" %}
+                                            {% include "comptabilite/inc_soldes_familles.html" with montant=ligne.avoir familles=ligne.crediteurs sens="avoir" identifiant=ligne.activite.pk couleur="text-orange" %}
                                             <td class="text-right {% if ligne.solde < 0 %}text-red{% elif ligne.solde > 0 %}text-orange{% endif %}">
-                                                <b>{{ ligne.solde|floatformat:2 }} €</b>
+                                                {{ ligne.solde|floatformat:2 }} €
                                             </td>
                                         </tr>
                                     {% endfor %}
@@ -216,6 +223,8 @@
                                         <td><b>Total</b></td>
                                         <td class="text-right"><b>{{ soldes_activites_totaux.facture|floatformat:2 }} €</b></td>
                                         <td class="text-right"><b>{{ soldes_activites_totaux.regle|floatformat:2 }} €</b></td>
+                                        {% include "comptabilite/inc_soldes_familles.html" with montant=soldes_activites_totaux.du familles=soldes_activites_totaux.debiteurs sens="du" identifiant="total" couleur="text-red" %}
+                                        {% include "comptabilite/inc_soldes_familles.html" with montant=soldes_activites_totaux.avoir familles=soldes_activites_totaux.crediteurs sens="avoir" identifiant="total" couleur="text-orange" %}
                                         <td class="text-right"><b>{{ soldes_activites_totaux.solde|floatformat:2 }} €</b></td>
                                     </tr>
                                 </tbody>
@@ -225,7 +234,9 @@
                                     <i class="fa fa-archive margin-r-5"></i>
                                     Non compté ci-dessus : {{ soldes_activites_archivees.nbre }} activité{{ soldes_activites_archivees.nbre|pluralize }}
                                     archivée{{ soldes_activites_archivees.nbre|pluralize }} de cette structure laisse{{ soldes_activites_archivees.nbre|pluralize:"nt" }}
-                                    encore <b>{{ soldes_activites_archivees.solde|floatformat:2 }} €</b> de solde.
+                                    encore <b class="text-red">{{ soldes_activites_archivees.du|floatformat:2 }} €</b> de reste dû
+                                    et <b class="text-orange">{{ soldes_activites_archivees.avoir|floatformat:2 }} €</b> de trop-perçu
+                                    (solde net {{ soldes_activites_archivees.solde|floatformat:2 }} €).
                                 </small></p>
                             {% endif %}
                         </div>

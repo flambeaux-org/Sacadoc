@@ -1020,6 +1020,72 @@ class TestSoldesActivites(ComptaFictiveMixin, TestCase):
         self.assertEqual(ligne["regle"], D("120.00"))
         self.assertEqual(ligne["solde"], D("-180.00"))
 
+    def test_du_et_avoir_ne_se_compensent_pas(self):
+        """ Une famille à -40 et une autre à +40 donnent un solde nul : il faut voir les deux """
+        self.facturer("40.00")                      # une famille qui doit 40 €
+        self.facturer("40.00", regle="80.00")       # une autre qui a trop versé de 40 €
+
+        ligne = self.soldes()["lignes"][0]
+
+        self.assertEqual(ligne["solde"], D("0.00"))
+        self.assertEqual(ligne["du"], D("40.00"))
+        self.assertEqual(ligne["avoir"], D("40.00"))
+        self.assertEqual(ligne["nbre_debiteurs"], 1)
+        self.assertEqual(ligne["nbre_crediteurs"], 1)
+
+    def test_les_familles_concernees_sont_listees_et_cliquables(self):
+        debitrice = self.facturer("40.00").famille
+        creditrice = self.facturer("40.00", regle="80.00").famille
+
+        ligne = self.soldes()["lignes"][0]
+
+        self.assertEqual([f["idfamille"] for f in ligne["debiteurs"]], [debitrice.pk])
+        self.assertEqual([f["idfamille"] for f in ligne["crediteurs"]], [creditrice.pk])
+        self.assertEqual(ligne["debiteurs"][0]["montant"], D("40.00"))
+        self.assertEqual(ligne["debiteurs"][0]["nom"], debitrice.nom)
+        self.assertIn(str(debitrice.pk), ligne["debiteurs"][0]["url"])
+
+    def test_les_familles_sont_triees_du_plus_gros_ecart_au_plus_petit(self):
+        self.facturer("10.00")
+        self.facturer("250.00")
+        self.facturer("50.00")
+
+        ligne = self.soldes()["lignes"][0]
+
+        self.assertEqual([f["montant"] for f in ligne["debiteurs"]],
+                         [D("250.00"), D("50.00"), D("10.00")])
+
+    def test_famille_a_jour_ne_compte_ni_en_du_ni_en_avoir(self):
+        self.facturer("100.00", regle="100.00")
+
+        ligne = self.soldes()["lignes"][0]
+
+        self.assertEqual((ligne["du"], ligne["avoir"]), (D("0.00"), D("0.00")))
+        self.assertEqual((ligne["nbre_debiteurs"], ligne["nbre_crediteurs"]), (0, 0))
+
+    def test_activite_a_solde_nul_mais_a_regulariser_passe_en_premier(self):
+        """ Trier sur le solde net reléguerait en dernier l'activité à +40 / -40 """
+        petit_ecart = Activite.objects.create(nom="Camp au solde net", structure=self.structure)
+        self.facturer("10.00", activite=petit_ecart)
+        self.facturer("40.00")
+        self.facturer("40.00", regle="80.00")
+
+        noms = [ligne["nom"] for ligne in self.soldes()["lignes"]]
+
+        self.assertEqual(noms, ["Camp 2026", "Camp au solde net"])
+
+    def test_archivees_detaillent_aussi_du_et_avoir(self):
+        archivee = Activite.objects.create(nom="Camp 2024", structure=self.structure, actif=False)
+        self.facturer("40.00", activite=archivee)
+        self.facturer("40.00", activite=archivee, regle="80.00")
+
+        resume = self.soldes()["archivees"]
+
+        # Le solde net est nul : sans le détail, l'encours passait totalement inaperçu
+        self.assertEqual(resume["solde"], D("0.00"))
+        self.assertEqual(resume["du"], D("40.00"))
+        self.assertEqual(resume["avoir"], D("40.00"))
+
     def test_prestation_non_echue_ignoree(self):
         """ Comme Liste des soldes, on s'arrête à la date de situation """
         self.facturer("300.00", date=datetime.date(2027, 1, 1))
