@@ -15,7 +15,8 @@ from core.views import crud
 from core.models import ComptaOperation, ComptaVentilation, CompteBancaire
 from core.utils import utils_texte, utils_parametres
 from comptabilite.utils import utils_controles, utils_rapprochement
-from comptabilite.utils.utils_compta import Agreger, Convert_date, Convert_montant, Get_url_modifier  # noqa: F401
+from django.utils.html import format_html
+from comptabilite.utils.utils_compta import Agreger, Convert_date, Convert_montant, Get_url_modifier, Url_reglement  # noqa: F401
 
 CATEGORIE_PARAMETRES = "verification_compta"
 PARAMETRES_DEFAUT = {"date_debut": "", "date_fin": "", "solde_releve": ""}
@@ -402,7 +403,15 @@ class Liste(Page, crud.Liste):
             regul = ""
             if not instance.regul_avance and instance.remb_avance:
                 regul = " - régularisée"
-            return "%s%s%s" % (instance.libelle, avance_nom, regul)
+            libelle = "%s%s%s" % (instance.libelle, avance_nom, regul)
+            # Le libellé mène au règlement : c'est là que tout se corrige
+            vue = kwargs.get("view")
+            url_reglement = Url_reglement(instance, retour=vue.request.path if vue else None)
+            if url_reglement:
+                return format_html(
+                    '<a href="{}" title="Ouvrir le règlement">{}</a> <i class="fa fa-lock text-muted" '
+                    'title="Opération issue d\'un règlement : non modifiable ici"></i>', url_reglement, libelle)
+            return libelle
 
         def Get_montant_debit(self, instance, **kwargs):
             if instance.type == "debit":
@@ -422,7 +431,10 @@ class Liste(Page, crud.Liste):
             # ne garde que le chemin, qui porte le compte, pour éviter une URL démesurée.
             vue = kwargs.get("view")
             retour = vue.request.path if vue else None
-            html = [self.Create_bouton_modifier(url=Get_url_modifier(instance, retour=retour))]
+            # Une opération issue d'un règlement renvoie vers le règlement, seul endroit
+            # où elle peut être corrigée
+            titre = "Modifier le règlement associé" if instance.reglement_id else "Modifier"
+            html = [self.Create_bouton_modifier(url=Get_url_modifier(instance, retour=retour), title=titre)]
             if instance.document:
                 html.append(self.Create_bouton_ouvrir(url=instance.document.url))
             return self.Create_boutons_actions(html)

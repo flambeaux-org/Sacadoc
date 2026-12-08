@@ -11,6 +11,7 @@ from django.contrib import messages
 from django.db import transaction
 from django.http import JsonResponse, HttpResponseRedirect
 from django.template.context_processors import csrf
+from django.utils.html import format_html
 from crispy_forms.utils import render_crispy_form
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
@@ -18,6 +19,7 @@ from core.models import ComptaOperation, CompteBancaire, ComptaVentilation, Comp
 from core.utils import utils_dates, utils_parametres, utils_texte
 from comptabilite.forms.operations_tresorerie import Formulaire, FORMSET_CATEGORIES, Get_prochain_num_piece
 from comptabilite.forms.ventilation_tresorerie import Formulaire as Formulaire_ventilation
+from comptabilite.utils import utils_compta
 from comptabilite.utils.utils_compta import Convert_date
 from django.forms.models import inlineformset_factory, BaseInlineFormSet
 from core.forms.base import FormulaireBase
@@ -602,7 +604,14 @@ class Liste(Page, crud.Liste):
             regul = ""
             if not instance.regul_avance and instance.remb_avance:
                 regul = " - régularisée"
-            return f"{instance.libelle}{avance_nom}{regul}"
+            libelle = f"{instance.libelle}{avance_nom}{regul}"
+            # Le libellé mène au règlement : c'est là que tout se corrige
+            url_reglement = utils_compta.Url_reglement(instance, retour=kwargs["view"].request.path)
+            if url_reglement:
+                return format_html(
+                    '<a href="{}" title="Ouvrir le règlement">{}</a> <i class="fa fa-lock text-muted" '
+                    'title="Opération issue d\'un règlement : non modifiable ici"></i>', url_reglement, libelle)
+            return libelle
 
         def Get_montant_debit(self, instance, **kwargs):
             if instance.type == "debit":
@@ -616,6 +625,16 @@ class Liste(Page, crud.Liste):
 
         def Get_actions_speciales(self, instance, *args, **kwargs):
             html = []
+            # Une opération issue d'un règlement ne se modifie et ne se supprime que
+            # depuis le règlement, sinon les deux divergent.
+            url_reglement = utils_compta.Url_reglement(instance, retour=kwargs["view"].request.path)
+            if url_reglement:
+                html = [self.Create_bouton(
+                    url=url_reglement, icone="fa-money",
+                    title="Ouvrir le règlement de %s" % instance.reglement.famille)]
+                if instance.document:
+                    html.append(self.Create_bouton_ouvrir(url=instance.document.url))
+                return self.Create_boutons_actions(html)
             if instance.virement:
                 html = [
                     self.Create_bouton_modifier(url=reverse("virements_modifier", args=[instance.virement_id])),
@@ -648,9 +667,21 @@ class Ajouter(Page, crud.Ajouter):
         form_kwargs = super().get_form_kwargs(**kwargs)
         form_kwargs['type'] = self.type
         return form_kwargs
-class Modifier(Page, crud.Modifier):
+class VerrouSiReglement:
+    """ Interdit l'accès direct à l'écran quand l'opération est le reflet d'un règlement """
+
+    def dispatch(self, request, *args, **kwargs):
+        operation = ComptaOperation.objects.filter(pk=kwargs.get("pk")).select_related("reglement").first()
+        if operation and operation.reglement_id:
+            messages.error(request, "Cette opération provient d'un règlement : modifiez ou supprimez le règlement, "
+                                    "l'opération suivra automatiquement.")
+            return HttpResponseRedirect(utils_compta.Url_reglement(operation))
+        return super().dispatch(request, *args, **kwargs)
+
+
+class Modifier(VerrouSiReglement, Page, crud.Modifier):
     form_class = Formulaire
 
 
-class Supprimer(Page, crud.Supprimer):
+class Supprimer(VerrouSiReglement, Page, crud.Supprimer):
     form_class = Formulaire

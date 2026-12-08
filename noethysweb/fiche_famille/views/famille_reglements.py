@@ -293,7 +293,7 @@ class ClasseCommune(Page):
 
         # Met à jour ou crée l'opération comptable liée à ce règlement
         compta_op, created = ComptaOperation.objects.update_or_create(
-            num_piece=str(reglement.pk),  # critère unique : 1 opération par règlement
+            reglement=reglement,  # critère unique : 1 opération par règlement
             defaults={
                 "type": "credit",  # ou "debit" selon ton cas
                 "date": reglement.date,
@@ -301,6 +301,7 @@ class ClasseCommune(Page):
                 "mode": reglement.mode,
                 "compte": compte_form,
                 "montant": reglement.montant,
+                "num_piece": str(reglement.pk),
             }
         )
 

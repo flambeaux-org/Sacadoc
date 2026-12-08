@@ -221,16 +221,36 @@ def Get_total_categorie(categorie, comptes=None, date_debut=None, date_fin=None)
     return Arrondi(ComptaVentilation.objects.filter(conditions).aggregate(total=Sum("montant"))["total"] or ZERO)
 
 
+def Url_reglement(operation, retour=None):
+    """
+    Écran de modification du règlement dont l'opération est le reflet, ou None.
+
+    Une opération issue d'un règlement de famille n'a pas d'existence propre : elle est
+    recréée à l'identique à chaque enregistrement du règlement. La modifier directement
+    ne servirait qu'à faire diverger les deux.
+    """
+    if not operation.reglement_id:
+        return None
+    url = reverse("famille_reglements_modifier",
+                  args=[operation.reglement.famille_id, operation.reglement_id])
+    if retour:
+        url = "%s?%s" % (url, urlencode({"next": retour}))
+    return url
+
+
 def Get_url_modifier(operation, retour=None):
     """
     Renvoie l'écran de modification adapté à une opération de trésorerie.
-    Un virement ou une régularisation d'avance doit être modifié depuis son propre
-    écran : éditer une seule de ses opérations romprait l'équilibre de l'ensemble.
+    Un virement, une régularisation d'avance ou un règlement de famille doit être modifié
+    depuis son propre écran : éditer une seule de ses opérations romprait l'ensemble.
 
     "retour" est l'adresse de la page appelante : elle est transmise en paramètre
     "next" pour que l'enregistrement y ramène l'utilisateur au lieu de le renvoyer
     systématiquement vers la liste des opérations de trésorerie.
     """
+    url_reglement = Url_reglement(operation, retour=retour)
+    if url_reglement:
+        return url_reglement
     if operation.virement_id:
         url = reverse("virements_modifier", args=[operation.virement_id])
     elif operation.regul_avance:
