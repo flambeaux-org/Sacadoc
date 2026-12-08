@@ -45,6 +45,7 @@ class Formulaire(FormulaireBase, ModelForm):
                 Field('type_comptable'),
                 Field('code_compta'),
                 Field('encaissement'),
+                Field('especes'),
             ),
             Fieldset("Image",
                 Field('image'),

@@ -529,6 +529,9 @@ class CompteBancaire(models.Model):
     dft_titulaire = models.CharField(verbose_name="Titulaire DFT", max_length=400, blank=True, null=True)
     dft_iban = encrypt(models.CharField(verbose_name="IBAN DFT", max_length=400, blank=True, null=True))
     structure = models.ForeignKey(Structure, verbose_name="Structure", on_delete=models.PROTECT, blank=True, null=True)
+    # Caisse : seul endroit où un règlement en espèces peut être encaissé
+    especes = models.BooleanField(verbose_name="Compte d'espèces (caisse)", default=False,
+                                  help_text="Cochez s'il s'agit d'une caisse recevant les règlements en espèces.")
     date_anouveau = models.DateField(verbose_name="Date de départ du rapprochement", blank=True, null=True,
                                      help_text="Les opérations antérieures à cette date sont considérées comme déjà rapprochées.")
     solde_anouveau = models.DecimalField(verbose_name="Solde d'à-nouveau", max_digits=10, decimal_places=2, default=0,
@@ -573,6 +576,10 @@ class ModeReglement(models.Model):
     type_choix = [("banque", "Banque"), ("caisse", "Caisse")]
     type_comptable = models.CharField(verbose_name="Type comptable", max_length=100, choices=type_choix, default="banque", blank=True, null=True)
     code_compta = models.CharField(verbose_name="Code comptable", max_length=200, blank=True, null=True)
+    # Un règlement en espèces ne peut aller que sur un compte de caisse : sans ce
+    # repère, les espèces se retrouvaient mélangées au compte courant.
+    especes = models.BooleanField(verbose_name="Règlement en espèces", default=False,
+                                  help_text="Cochez pour les modes de règlement en liquide (espèces, monnaie).")
     encaissement = models.BooleanField(verbose_name="Encaissé par l'organisateur", default=False, help_text="Ne passe pas par les comptes bancaires et ne se saisit pas en comptabilité, mais compté en recettes dans le Bilan financier et le Suivi du budget.")
 
     class Meta:

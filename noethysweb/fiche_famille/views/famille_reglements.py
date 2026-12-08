@@ -11,7 +11,7 @@ from django.shortcuts import render
 from django.db.models import Sum, Q
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
-from core.models import Famille, Reglement, Payeur, Emetteur, ModeReglement, Prestation, Ventilation, Mandat, Activite, ComptaOperation, ComptaVentilation
+from core.models import Famille, Reglement, Payeur, Emetteur, ModeReglement, Prestation, Ventilation, Mandat, Activite, ComptaOperation, ComptaVentilation, CompteBancaire
 from core.utils import utils_dates, utils_texte
 from facturation.utils import utils_factures
 from fiche_famille.forms.famille_reglements import Formulaire
@@ -71,13 +71,19 @@ def On_selection_mode_reglement(request):
 
     mode = ModeReglement.objects.get(pk=int(idmode))
     emetteurs = Emetteur.objects.filter(mode_id=int(idmode)).order_by("nom")
+    # Les caisses accessibles à l'utilisateur, pour guider la saisie côté navigateur
+    comptes = CompteBancaire.objects.filter(
+        Q(structure__in=request.user.structures.all()) | Q(structure__isnull=True)).order_by("nom")
     return JsonResponse({
         "numero_piece": mode.numero_piece,
         "emetteurs": [
             {"id": emetteur.pk, "text": emetteur.nom, "image": emetteur.image.name}
             for emetteur in emetteurs
         ],
-        "encaissement": mode.encaissement  #
+        "encaissement": mode.encaissement,  #
+        "especes": mode.especes,
+        "comptes_especes": [compte.pk for compte in comptes if compte.especes],
+        "comptes_banque": [compte.pk for compte in comptes if not compte.especes],
     })
 
 def Modifier_payeur(request):

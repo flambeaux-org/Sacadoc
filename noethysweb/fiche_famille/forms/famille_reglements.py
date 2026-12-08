@@ -11,7 +11,7 @@ from crispy_forms.layout import Layout, Hidden, Submit, HTML, Fieldset, ButtonHo
 from crispy_forms.bootstrap import Field, StrictButton, PrependedText, InlineField
 from core.utils.utils_commandes import Commandes
 from core.models import Famille, Reglement, ModeReglement, Emetteur, Payeur, CompteBancaire, ModeleImpression
-from core.widgets import DatePickerWidget, Select_avec_commandes
+from core.widgets import DatePickerWidget, Select_avec_commandes, Select_avec_commandes_advanced
 from fiche_famille.widgets import Selection_emetteur, Selection_mode_reglement, Saisie_ventilation
 from core.utils import utils_preferences, utils_dates
 from django.db.models import Q
@@ -29,7 +29,11 @@ class Formulaire(FormulaireBase, ModelForm):
     compte = forms.ModelChoiceField(
         queryset=CompteBancaire.objects.all(),
         required=True,
-        label="Compte bancaire"
+        label="Compte bancaire",
+        # Le bouton "+" permet de créer la caisse manquante sans quitter le règlement
+        widget=Select_avec_commandes_advanced(attrs={
+            "id_form": "comptes_bancaires_form", "module_form": "parametrage.forms.comptes_bancaires",
+            "nom_objet": "un compte", "champ_nom": "nom"}),
     )
 
     class Meta:
@@ -137,7 +141,36 @@ class Formulaire(FormulaireBase, ModelForm):
         if not self.cleaned_data["montant"]:
             self.add_error("montant", "Vous devez saisir un montant")
             return
+        self.Verifier_especes()
         return self.cleaned_data
+
+    def Verifier_especes(self):
+        """
+        Les espèces vont en caisse, le reste en banque.
+
+        Sans ce contrôle, un règlement en liquide atterrissait sur le compte courant et
+        les deux trésoreries se mélangeaient, sans moyen de les démêler après coup.
+        """
+        mode = self.cleaned_data.get("mode")
+        compte = self.cleaned_data.get("compte")
+        if not mode or not compte:
+            return
+
+        if mode.especes and not compte.especes:
+            caisses = self.fields["compte"].queryset.filter(especes=True)
+            if caisses.exists():
+                message = ("Un règlement en espèces doit être encaissé sur une caisse. "
+                           "Choisissez l'une de celles-ci : %s." % ", ".join(c.nom for c in caisses))
+            else:
+                message = ("Un règlement en espèces doit être encaissé sur une caisse, et aucune n'existe "
+                           "pour vos structures. Créez-la avec le bouton « + » à droite du champ, en cochant "
+                           "« Compte d'espèces (caisse) ».")
+            self.add_error("compte", message)
+
+        if compte.especes and not mode.especes:
+            self.add_error("compte", "« %s » est une caisse : elle ne reçoit que des règlements en espèces. "
+                                     "Choisissez un compte bancaire, ou cochez « Règlement en espèces » sur le "
+                                     "mode « %s » s'il s'agit bien de liquide." % (compte.nom, mode.label))
 
     def clean_mode(self):
         if self.instance and self.instance.depot:
@@ -207,31 +240,97 @@ EXTRA_HTML = """
     var idreglement = {{ reglement.pk|default:0 }};
     
 
-    $("#id_mode").on("change", function() {
-        var idmode = $(this).val();
+    // Le champ compte est un select2 : il reconstruit sa propre liste, masquer des
+    // <option> n'a aucun effet. On retire donc réellement du DOM les comptes
+    // incompatibles avec le mode choisi, et on mémorise la liste complète pour pouvoir
+    // la restituer au mode suivant.
+    var comptes_connus = [];
+    var derniere_reponse = null;
+
+    function memoriser_comptes() {
+        $('#id_compte option').each(function() {
+            var valeur = $(this).val(), texte = $(this).text();
+            var deja = comptes_connus.some(function(o) { return o.value === valeur; });
+            if (!deja) { comptes_connus.push({value: valeur, text: texte}); }
+        });
+    }
+
+    function interroger_mode(idmode, appliquer_encaissement) {
+        memoriser_comptes();
+        if (!idmode || idmode === "None") { return; }
         $.ajax({
             type: "POST",
-            url: "{% url 'ajax_on_selection_mode_reglement' %}",  // ou la bonne URL
+            url: "{% url 'ajax_on_selection_mode_reglement' %}",
             data: { idmode: idmode },
             success: function(data) {
-                console.log("Retour AJAX :", data);
-    
-                if (data.encaissement) {
-                    console.log("Mode encaissement = true, désactivation compte");
-                    $('#id_compte')
-                        .val(1)
-                        .prop('disabled', false)   // reste activé pour la transmission
-                        .css('pointer-events', 'none')  // empêche la sélection côté UI
-                        .css('background-color', '#e9ecef'); // gris visuel
-                } else {
-                    console.log("Mode encaissement = false, réactivation du champ");
-                    $('#id_compte')
-                        .prop('disabled', false)    // champ activé
-                        .css('pointer-events', 'auto') // réactive la sélection
-                        .css('background-color', ''); // retire le gris
+                derniere_reponse = data;
+
+                if (appliquer_encaissement) {
+                    if (data.encaissement) {
+                        $('#id_compte')
+                            .val(1)
+                            .prop('disabled', false)   // reste activé pour la transmission
+                            .css('pointer-events', 'none')  // empêche la sélection côté UI
+                            .css('background-color', '#e9ecef'); // gris visuel
+                    } else {
+                        $('#id_compte')
+                            .prop('disabled', false)    // champ activé
+                            .css('pointer-events', 'auto') // réactive la sélection
+                            .css('background-color', ''); // retire le gris
+                    }
                 }
+
+                // Espèces en caisse, reste en banque : on ne propose que les comptes
+                // compatibles, et on prévient tout de suite s'il n'y a pas de caisse.
+                filtrer_comptes_especes(data);
             }
         });
+    }
+
+    function filtrer_comptes_especes(data) {
+        var autorises = data.especes ? data.comptes_especes : data.comptes_banque;
+        var select = $('#id_compte');
+        var selection = select.val();
+        $('#alerte_especes').remove();
+
+        select.empty();
+        $.each(comptes_connus, function(i, option) {
+            if (!option.value || autorises.indexOf(parseInt(option.value, 10)) !== -1) {
+                select.append($('<option>', {value: option.value, text: option.text}));
+            }
+        });
+        // On ne garde la sélection que si elle reste proposée
+        select.val(select.find("option[value='" + selection + "']").length ? selection : '');
+        select.trigger('change.select2');
+
+        // Attention : ce JS vit dans une chaîne Python, où \' redevient une apostrophe nue.
+        // D'où des chaînes JS en guillemets doubles et des attributs HTML en apostrophes.
+        var message = null;
+        if (data.especes && data.comptes_especes.length === 0) {
+            message = "<p id='alerte_especes' class='text-red' style='margin-top:5px;'>"
+                + "<i class='fa fa-exclamation-triangle margin-r-5'></i>Aucune caisse n'existe pour vos structures. "
+                + "Créez-la avec le bouton « + » ci-dessus en cochant « Compte d'espèces (caisse) ».</p>";
+        } else if (data.especes) {
+            message = "<p id='alerte_especes' class='text-muted' style='margin-top:5px;'>"
+                + "<i class='fa fa-info-circle margin-r-5'></i>Règlement en espèces : seules les caisses sont proposées.</p>";
+        }
+        if (message) { select.closest('.form-group').append(message); }
+    }
+
+    $("#id_mode").on("change", function() {
+        interroger_mode($(this).val(), true);
+    });
+
+    $(document).ready(function() {
+        // Au chargement, on filtre sans toucher au compte déjà enregistré
+        interroger_mode($('#id_mode').val(), false);
+    });
+
+    // Un compte créé via le bouton « + » est inconnu du dernier retour serveur : à la
+    // fermeture de la modale on recharge les listes pour le classer en caisse ou en banque.
+    $(document).on('hidden.bs.modal', '#id_compte_modal_modification', function() {
+        memoriser_comptes();
+        interroger_mode($('#id_mode').val(), false);
     });
 </script>
 
