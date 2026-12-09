@@ -4800,3 +4800,193 @@ class Pointage(models.Model):
     registre = models.ForeignKey(Registre, on_delete=models.CASCADE)
     individu = models.ForeignKey(Individu, on_delete=models.CASCADE)
     date_presence = models.DateField()
+
+
+# ------------------------------------------------------------------------------------
+#   Registre du personnel : l'équipe d'encadrement d'une activité (un registre par
+#   activité), repris du classeur Excel "modèle registre" utilisé jusqu'ici.
+# ------------------------------------------------------------------------------------
+
+class RegistrePersonnelFonction(models.Model):
+    idfonction = models.AutoField(verbose_name="ID", primary_key=True)
+    nom = models.CharField(verbose_name="Nom", max_length=200)
+    ordre = models.IntegerField(verbose_name="Ordre", default=1)
+    structure = models.ForeignKey(Structure, verbose_name="Structure associée", blank=True, null=True, on_delete=models.PROTECT)
+    # Assiettes forfaitaires URSSAF des animateurs et directeurs d'ACM, exprimées en nombre
+    # de SMIC horaires. Quand les deux sont renseignées, on retient la moins coûteuse.
+    urssaf_smic_semaine = models.DecimalField(verbose_name="Assiette forfaitaire hebdomadaire (en SMIC horaires)",
+                                              max_digits=6, decimal_places=2, default=0,
+                                              help_text="0 si cette fonction n'a pas de forfait hebdomadaire.")
+    urssaf_smic_jour = models.DecimalField(verbose_name="Assiette forfaitaire journalière (en SMIC horaires)",
+                                           max_digits=6, decimal_places=2, default=0,
+                                           help_text="0 si cette fonction n'a pas de forfait journalier.")
+
+    class Meta:
+        db_table = "registre_personnel_fonctions"
+        verbose_name = "fonction du registre du personnel"
+        verbose_name_plural = "fonctions du registre du personnel"
+        ordering = ["ordre", "nom"]
+
+    def __str__(self):
+        return self.nom
+
+
+class RegistrePersonnelQualification(models.Model):
+    # Les qualifications d'animation et de direction sont deux listes distinctes dans le
+    # classeur Excel ; "complementaire" couvre la colonne accolée (secourisme, baignade...).
+    CATEGORIE_ANIMATION = "animation"
+    CATEGORIE_DIRECTION = "direction"
+    CATEGORIE_COMPLEMENTAIRE = "complementaire"
+    CATEGORIES = [
+        (CATEGORIE_ANIMATION, "Animation"),
+        (CATEGORIE_DIRECTION, "Direction"),
+        (CATEGORIE_COMPLEMENTAIRE, "Qualification complémentaire"),
+    ]
+
+    idqualification = models.AutoField(verbose_name="ID", primary_key=True)
+    code = models.CharField(verbose_name="Code", max_length=20, help_text="Code figurant dans le registre (ex : AD, D12).")
+    nom = models.CharField(verbose_name="Libellé", max_length=200, blank=True, default="", help_text="Signification du code (ex : diplômé).")
+    categorie = models.CharField(verbose_name="Catégorie", max_length=20, choices=CATEGORIES, default=CATEGORIE_ANIMATION)
+    # Sert au décompte réglementaire de la synthèse des effectifs
+    diplome = models.BooleanField(verbose_name="Compte comme diplômé", default=False)
+    stagiaire = models.BooleanField(verbose_name="Compte comme stagiaire", default=False)
+    ordre = models.IntegerField(verbose_name="Ordre", default=1)
+    structure = models.ForeignKey(Structure, verbose_name="Structure associée", blank=True, null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = "registre_personnel_qualifications"
+        verbose_name = "qualification du registre du personnel"
+        verbose_name_plural = "qualifications du registre du personnel"
+        ordering = ["categorie", "ordre", "code"]
+
+    def __str__(self):
+        return "%s - %s" % (self.code, self.nom) if self.nom else self.code
+
+
+class RegistrePersonnel(models.Model):
+    idregistre_personnel = models.AutoField(verbose_name="ID", primary_key=True)
+    # Un seul registre par activité
+    activite = models.OneToOneField(Activite, verbose_name="Activité", on_delete=models.CASCADE, related_name="registre_personnel")
+    observations = models.TextField(verbose_name="Observations", blank=True, default="")
+    date_creation = models.DateTimeField(verbose_name="Date de création", auto_now_add=True)
+
+    class Meta:
+        db_table = "registre_personnel"
+        verbose_name = "registre du personnel"
+        verbose_name_plural = "registres du personnel"
+
+    def __str__(self):
+        return "Registre du personnel de %s" % self.activite
+
+    # L'en-tête du registre est toujours celui de l'activité : rien n'est recopié en base,
+    # une correction sur la fiche activité se répercute immédiatement sur le registre.
+    @property
+    def intitule(self):
+        return self.activite.nom
+
+    @property
+    def dates(self):
+        debut, fin = self.activite.date_debut, self.activite.date_fin
+        if debut and fin:
+            return "Du %s au %s" % (debut.strftime("%d/%m/%Y"), fin.strftime("%d/%m/%Y"))
+        if debut:
+            return "À partir du %s" % debut.strftime("%d/%m/%Y")
+        return ""
+
+    @property
+    def num_declaration(self):
+        return self.activite.num_decla or ""
+
+
+class RegistrePersonnelLigne(models.Model):
+    SEXES = [("M", "Masculin"), ("F", "Féminin")]
+    # Abrégés repris du classeur Excel
+    SITUATIONS_FAMILLE = [
+        ("Célib.", "Célibataire"), ("Mar.", "Marié(e)"), ("Div.", "Divorcé(e)"),
+        ("Veuf", "Veuf(ve)"), ("Pacsé", "Pacsé(e)"), ("Concub.", "Concubinage"),
+    ]
+
+    idligne = models.AutoField(verbose_name="ID", primary_key=True)
+    registre = models.ForeignKey(RegistrePersonnel, verbose_name="Registre", on_delete=models.CASCADE, related_name="lignes")
+    # Trace de la fiche d'origine quand la ligne a été rapatriée depuis une famille
+    individu = models.ForeignKey(Individu, verbose_name="Individu rattaché", blank=True, null=True, on_delete=models.SET_NULL)
+    ordre = models.IntegerField(verbose_name="N° d'ordre", default=1)
+    declare = models.BooleanField(verbose_name="Déclaré", default=False)
+
+    nom = models.CharField(verbose_name="Nom", max_length=200)
+    nom_marital = models.CharField(verbose_name="Nom marital", max_length=200, blank=True, default="")
+    surnom = models.CharField(verbose_name="Totem / Surnom", max_length=200, blank=True, default="")
+    prenom = models.CharField(verbose_name="Prénom", max_length=200, blank=True, default="")
+    sexe = models.CharField(verbose_name="Sexe", max_length=1, choices=SEXES, blank=True, default="")
+    date_naissance = models.DateField(verbose_name="Date de naissance", blank=True, null=True)
+    departement_naissance = models.CharField(verbose_name="Département de naissance", max_length=10, blank=True, default="")
+    lieu_naissance = models.CharField(verbose_name="Lieu de naissance", max_length=200, blank=True, default="")
+    pays_naissance = models.CharField(verbose_name="Pays de naissance", max_length=200, blank=True, default="")
+    nationalite = models.CharField(verbose_name="Nationalité", max_length=200, blank=True, default="")
+    situation_famille = models.CharField(verbose_name="Situation de famille", max_length=20, choices=SITUATIONS_FAMILLE, blank=True, default="")
+    profession = models.CharField(verbose_name="Profession", max_length=200, blank=True, default="")
+
+    adresse = models.CharField(verbose_name="Adresse", max_length=300, blank=True, default="")
+    code_postal = models.CharField(verbose_name="Code postal", max_length=20, blank=True, default="")
+    ville = models.CharField(verbose_name="Ville", max_length=200, blank=True, default="")
+    tel_mobile = models.CharField(verbose_name="Tél. mobile", max_length=50, blank=True, default="")
+    mail = models.EmailField(verbose_name="E-mail", max_length=300, blank=True, default="")
+
+    date_arrivee = models.DateField(verbose_name="Date d'arrivée", blank=True, null=True)
+    date_depart = models.DateField(verbose_name="Date de départ", blank=True, null=True)
+
+    fonction = models.ForeignKey(RegistrePersonnelFonction, verbose_name="Fonction dans l'équipe", blank=True, null=True, on_delete=models.PROTECT)
+    qualification = models.ForeignKey(RegistrePersonnelQualification, verbose_name="Qualification", blank=True, null=True,
+                                      on_delete=models.PROTECT, related_name="lignes")
+    qualification_complementaire = models.ForeignKey(RegistrePersonnelQualification, verbose_name="Qualification complémentaire",
+                                                     blank=True, null=True, on_delete=models.PROTECT, related_name="lignes_complementaires")
+    num_secu = models.CharField(verbose_name="N° de sécurité sociale", max_length=50, blank=True, default="")
+    stop_abus = models.BooleanField(verbose_name="Stop abus", default=False)
+    observations = models.CharField(verbose_name="Observations", max_length=300, blank=True, default="")
+
+    class Meta:
+        db_table = "registre_personnel_lignes"
+        verbose_name = "ligne du registre du personnel"
+        verbose_name_plural = "lignes du registre du personnel"
+        ordering = ["ordre", "nom", "prenom"]
+
+    def __str__(self):
+        return "%s %s" % (self.nom.upper(), self.prenom)
+
+    @property
+    def nbre_jours(self):
+        """ Nombre de jours de présence, bornes incluses (comme la colonne du classeur) """
+        if not self.date_arrivee or not self.date_depart:
+            return None
+        nbre = (self.date_depart - self.date_arrivee).days + 1
+        return nbre if nbre > 0 else None
+
+
+class BaremeUrssaf(models.Model):
+    """
+    Barème de cotisations sur assiettes forfaitaires (animateurs et directeurs d'ACM).
+    Un barème par année : les taux et le SMIC changent chaque 1er janvier.
+    """
+    idbareme = models.AutoField(verbose_name="ID", primary_key=True)
+    annee = models.IntegerField(verbose_name="Année")
+    smic_horaire = models.DecimalField(verbose_name="SMIC horaire", max_digits=6, decimal_places=4, default=0)
+    taux_accident_travail = models.DecimalField(verbose_name="Accident du travail (%)", max_digits=7, decimal_places=4, default=0,
+                                                help_text="Taux propre au risque et au département de la structure.")
+    taux_deplafonne = models.DecimalField(verbose_name="Base déplafonnée (%)", max_digits=7, decimal_places=4, default=0)
+    taux_plafonne = models.DecimalField(verbose_name="Base plafonnée (%)", max_digits=7, decimal_places=4, default=0,
+                                        help_text="Taux patronaux vieillesse plafonnée + FNAL (moins de 20 salariés).")
+    taux_formation = models.DecimalField(verbose_name="Formation professionnelle et paritarisme (%)", max_digits=7, decimal_places=4, default=0)
+    structure = models.ForeignKey(Structure, verbose_name="Structure associée", blank=True, null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = "baremes_urssaf"
+        verbose_name = "barème URSSAF"
+        verbose_name_plural = "barèmes URSSAF"
+        ordering = ["-annee"]
+
+    def __str__(self):
+        return "Barème URSSAF %s" % self.annee
+
+    @property
+    def taux_total(self):
+        return (self.taux_accident_travail + self.taux_deplafonne + self.taux_plafonne + self.taux_formation)
