@@ -7,6 +7,7 @@ import logging
 from importlib import import_module
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.models import update_last_login
 from django.contrib.auth.views import LoginView
@@ -78,13 +79,30 @@ def genereate_login_link(request, target_user):
     return reverse("login_as") + f"?session_id={s.session_key}"
 
 
+def _lien_perime(request):
+    """
+    Renvoie l'utilisateur vers la liste de l'administration avec un message clair.
+
+    Le lien "Se connecter" est fabriqué à l'affichage de la liste et n'est valable que
+    5 minutes, une seule fois : passé ce délai, on tombait sur la page d'erreur brute
+    "Tried to access login_as with invalid session", incompréhensible pour l'utilisateur.
+    """
+    messages.error(
+        request,
+        "Ce lien de connexion n'est plus valable : il expire au bout de 5 minutes et ne "
+        "fonctionne qu'une seule fois. Actualisez cette page, puis cliquez à nouveau sur "
+        "« Se connecter »."
+    )
+    return redirect("admin:core_utilisateur_utilisateur_changelist")
+
+
 def login_as(request):
     """Login as specified user."""
     SessionStore = import_module(settings.SESSION_ENGINE).SessionStore
-    s = SessionStore(request.GET["session_id"])
+    s = SessionStore(request.GET.get("session_id", ""))
     if "ip" not in s:
         logger.error("Tried to access login_as with invalid session")
-        return HttpResponseBadRequest()
+        return _lien_perime(request)
     if s["ip"] != (request.headers.get("X_REAL_IP") or request.META.get("REMOTE_ADDR")):
         logger.error(
             "%s tried to login as %s from %s but session id was generated for %s",
