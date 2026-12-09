@@ -1,0 +1,58 @@
+{% extends "mobile/base.html" %}
+
+{% block titre %}Sacadoc mobile{% endblock %}
+{% block entete %}Sacadoc mobile{% endblock %}
+
+{% block contenu %}
+
+    <a class="m-tuile" href="{% url 'mobile_justificatifs' %}">
+        <i class="fa fa-camera m-icone"></i>
+        <span class="flex-grow-1">
+            <span class="m-titre">Photographier des justificatifs</span>
+            <span class="m-sous">Rattraper les dépenses sans pièce jointe</span>
+        </span>
+        {% if nbre_sans_justificatif %}
+            <span class="m-badge">{{ nbre_sans_justificatif }}</span>
+        {% else %}
+            <i class="fa fa-check text-success"></i>
+        {% endif %}
+    </a>
+
+    <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='debit' %}">
+        <i class="fa fa-arrow-circle-down m-icone"></i>
+        <span class="flex-grow-1">
+            <span class="m-titre">Saisir une dépense</span>
+            <span class="m-sous">Avec sa photo de ticket</span>
+        </span>
+    </a>
+
+    <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='credit' %}">
+        <i class="fa fa-arrow-circle-up m-icone"></i>
+        <span class="flex-grow-1">
+            <span class="m-titre">Saisir une recette</span>
+            <span class="m-sous">Encaissement, aide, remboursement</span>
+        </span>
+    </a>
+
+    <a class="m-tuile" href="{% url 'mobile_album_ajouter' %}">
+        <i class="fa fa-picture-o m-icone"></i>
+        <span class="flex-grow-1">
+            <span class="m-titre">Créer un album photos</span>
+            <span class="m-sous">Envoyer plusieurs photos d'un coup</span>
+        </span>
+    </a>
+
+    <a class="m-tuile" href="{% url 'mobile_article_ajouter' %}">
+        <i class="fa fa-newspaper-o m-icone"></i>
+        <span class="flex-grow-1">
+            <span class="m-titre">Écrire un article</span>
+            <span class="m-sous">Diffuser une information aux familles</span>
+        </span>
+    </a>
+
+    <p class="m-aide text-center" style="margin-top:1.5rem;">
+        Connecté en tant que {{ user.get_full_name|default:user.username }}.<br>
+        Ajoutez cette page à votre écran d'accueil pour y revenir en un geste.
+    </p>
+
+{% endblock %}

@@ -512,6 +512,15 @@ def GetMenuPrincipal(organisateur=None, user=None):
     # ------------------------------------ Aide ------------------------------------
     menu_aide = menu.Add(code="aide_toc", titre="Aide", icone="support", toujours_afficher=True)
 
+    # ------------------------------------ Mobile ------------------------------------
+    # Espace dédié au téléphone : gabarit à part, pensé pour le pouce
+    menu_mobile = menu.Add(code="mobile_toc", titre="Mobile", icone="mobile", toujours_afficher=True)
+    menu_mobile_actions = menu_mobile.Add(titre="Depuis le téléphone")
+    menu_mobile_actions.Add(code="mobile_accueil", titre="Ouvrir l'espace mobile", icone="mobile")
+    menu_mobile_actions.Add(code="mobile_justificatifs", titre="Photographier des justificatifs", icone="camera")
+    menu_mobile_actions.Add(code="mobile_article_ajouter", titre="Écrire un article", icone="newspaper-o")
+    menu_mobile_actions.Add(code="mobile_album_ajouter", titre="Publier des photos", icone="picture-o")
+
 
     # ---------------------------------- Plugins ----------------------------------
 

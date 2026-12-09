@@ -1,0 +1,24 @@
+{% extends "mobile/formulaire.html" %}
+
+{% block formulaire_extra %}
+    {# Aperçu local des photos choisies : on vérifie avant d'envoyer, pas après #}
+    <div id="apercu_photos" class="row" style="margin:0 -4px 1rem;"></div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+    $(document).on("change", "#id_photos", function() {
+        var zone = $("#apercu_photos").empty();
+        var fichiers = this.files || [];
+        if (!fichiers.length) { return; }
+        zone.before('<p class="m-aide" id="compteur_photos"></p>');
+        $("#compteur_photos").text(fichiers.length + " photo" + (fichiers.length > 1 ? "s" : "") + " sélectionnée" + (fichiers.length > 1 ? "s" : ""));
+        for (var i = 0; i < fichiers.length && i < 30; i++) {
+            var url = URL.createObjectURL(fichiers[i]);
+            zone.append('<div class="col-4" style="padding:4px;">'
+                + '<img src="' + url + '" style="width:100%;height:92px;object-fit:cover;border-radius:8px;">'
+                + '</div>');
+        }
+    });
+</script>
+{% endblock %}

@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     'comptabilite.apps.Comptabilite',
     'collaborateurs.apps.Collaborateurs',
     'aide.apps.Aide',
+    'mobile.apps.Mobile',
     'portail.apps.Portail',
 
     # Autres librairies

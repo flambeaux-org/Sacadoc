@@ -1,0 +1,142 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    {# viewport-fit=cover + safe-area : lisible sur les écrans à encoche #}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#3E2F28">
+    <title>{% block titre %}Mobile{% endblock %} — Sacadoc</title>
+
+    {% comment %}
+        Mêmes feuilles de style et mêmes scripts que le reste du site : les couleurs,
+        les composants et les widgets (select2, summernote, datepicker) sont identiques.
+        Les scripts sont dans <head> comme sur le bureau, car plusieurs widgets exécutent
+        du JavaScript en ligne au milieu de la page et ont besoin de jQuery avant eux.
+    {% endcomment %}
+    {% include 'core/styles.html' %}
+    {% include 'core/scripts.html' %}
+
+    <style>
+        /* Palette du site : brun Sacadoc (#3E2F28) pour les bandeaux et les titres,
+           orange (#ff851b) réservé aux badges, comme dans l'en-tête du bureau. */
+        :root { --brun: #3E2F28; --orange: #ff851b; --fond: #f4f6f9; }
+        html, body { background: var(--fond); }
+        body {
+            font-size: 16px;
+            padding-bottom: 5.5rem;          /* place pour la barre d'action fixe */
+            -webkit-text-size-adjust: 100%;
+        }
+        .m-entete {
+            position: sticky; top: 0; z-index: 1030;
+            background: var(--brun); color: #fff;
+            padding: .7rem 1rem; padding-top: calc(.7rem + env(safe-area-inset-top));
+            display: flex; align-items: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,.25);
+        }
+        .m-entete a, .m-entete a:hover { color: #fff; }
+        .m-entete h1 { font-size: 1.15rem; margin: 0 .75rem; font-weight: 700; flex: 1; }
+        .m-contenu { padding: 1rem; max-width: 720px; margin: 0 auto; }
+
+        /* Tuiles de l'accueil, reprises de la carte du site : blanc, coins arrondis, ombre */
+        .m-tuile {
+            display: flex; align-items: center;
+            background: #fff; border-radius: 12px; padding: 1.1rem;
+            margin-bottom: .9rem; text-decoration: none; color: #212529;
+            box-shadow: 0 2px 12px rgba(0,0,0,.2); min-height: 84px;
+        }
+        .m-tuile:hover, .m-tuile:focus { text-decoration: none; color: #212529; background: rgba(62, 47, 40, .05); }
+        .m-tuile i.m-icone { font-size: 1.9rem; color: var(--brun); width: 2.6rem; text-align: center; }
+        .m-tuile .m-titre { font-weight: 700; display: block; }
+        .m-tuile .m-sous { color: #6c757d; font-size: .9rem; }
+        /* Badge orange cerclé de brun, comme .navbar-badge sur le bureau */
+        .m-badge { background: var(--orange); color: #fff; border: 1.5px solid var(--brun);
+                   border-radius: 999px; padding: .15rem .6rem; font-size: .85rem; font-weight: 700; }
+
+        /* Bouton principal : le brun du site, comme .btn-outline-primary.active */
+        .btn-m-valider, .btn-m-valider:hover, .btn-m-valider:focus, .btn-m-valider:active {
+            background-color: var(--brun) !important; border-color: var(--brun) !important; color: #fff !important;
+        }
+
+        /* Formulaires : une colonne, champs hauts, 16px pour éviter le zoom iOS */
+        .m-contenu .form-control, .m-contenu .custom-select,
+        .m-contenu select, .m-contenu textarea, .m-contenu input[type=text],
+        .m-contenu input[type=number], .m-contenu input[type=email] {
+            font-size: 16px; min-height: 46px; border-radius: 8px;
+        }
+        .m-contenu .form-group { margin-bottom: 1rem; }
+        .m-contenu label { font-weight: 600; margin-bottom: .25rem; text-align: left !important; }
+        /* Crispy produit du Bootstrap horizontal : on repasse en pile */
+        .m-contenu .form-group > div[class^="col-"],
+        .m-contenu .form-group > label[class^="col-"] {
+            flex: 0 0 100%; max-width: 100%; padding-left: 0; padding-right: 0;
+        }
+        .m-contenu .input-group-text { min-height: 46px; }
+
+        /* Les fieldsets du site, en carte */
+        .m-contenu fieldset.m-section {
+            background: #fff; border-radius: 12px; padding: 1rem; margin-bottom: 1rem;
+            box-shadow: 0 2px 12px rgba(0,0,0,.12);
+        }
+        .m-contenu fieldset.m-section legend {
+            font-size: .95rem; font-weight: 700; color: var(--brun);
+            background: transparent; text-transform: uppercase; padding: 0; margin-bottom: .75rem;
+        }
+
+        /* Repli des blocs secondaires */
+        .m-repli > summary {
+            list-style: none; cursor: pointer; font-weight: 700; color: var(--brun);
+            padding: .9rem 1rem; background: #fff; border-radius: 12px; margin-bottom: 1rem;
+            box-shadow: 0 2px 12px rgba(0,0,0,.12); text-transform: uppercase; font-size: .95rem;
+        }
+        .m-repli > summary::-webkit-details-marker { display: none; }
+        .m-repli > summary::after { content: "\f107"; font-family: FontAwesome; float: right; }
+        .m-repli[open] > summary::after { content: "\f106"; }
+
+        /* Barre d'action fixe : le bouton principal toujours sous le pouce */
+        .m-actions {
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 1040;
+            background: #fff; border-top: 1px solid #dee2e6;
+            padding: .75rem 1rem; padding-bottom: calc(.75rem + env(safe-area-inset-bottom));
+            display: flex;
+        }
+        .m-actions .btn { flex: 1; min-height: 50px; font-size: 1.05rem; font-weight: 700;
+                          border-radius: 8px; margin: 0 .3rem; }
+
+        /* Ventilation : le tableau du bureau tient mal sur un écran étroit */
+        .m-contenu .theformset, .m-contenu .theformset tbody,
+        .m-contenu .theformset tr, .m-contenu .theformset td { display: block; width: 100%; }
+        .m-contenu .theformset tr { border-bottom: 1px solid #eee; padding-bottom: .5rem; margin-bottom: .5rem; }
+        .m-contenu .theformset tr:last-child { border-bottom: 0; }
+        .m-contenu .theformset th { display: none; }
+        .m-contenu .theformset td { padding: .25rem 0 !important; }
+        .m-contenu .theformset td:last-child { width: 100% !important; text-align: right; }
+        .m-contenu .add-row-comptaventilation_set,
+        .m-contenu .delete-row-comptaventilation_set { display: inline-block; margin-top: .4rem; }
+
+        .m-apercu img { width: 100%; border-radius: 10px; margin-top: .6rem; }
+        .m-aide { color: #6c757d; font-size: .88rem; }
+        .m-vide { text-align: center; color: #6c757d; padding: 2.5rem 1rem; }
+        .m-vide i { font-size: 3rem; color: #28a745; display: block; margin-bottom: .75rem; }
+    </style>
+    {% block styles %}{% endblock %}
+</head>
+<body class="accent-lightblue">
+
+<div class="m-entete">
+    {% if url_retour %}<a href="{{ url_retour }}" aria-label="Retour"><i class="fa fa-arrow-left fa-lg"></i></a>{% endif %}
+    <h1>{% block entete %}{% endblock %}</h1>
+    <a href="{% url 'accueil' %}" title="Revenir au site complet"><i class="fa fa-desktop fa-lg"></i></a>
+</div>
+
+<div class="m-contenu">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+    {% block contenu %}{% endblock %}
+</div>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>
