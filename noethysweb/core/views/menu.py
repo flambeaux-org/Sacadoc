@@ -518,6 +518,8 @@ def GetMenuPrincipal(organisateur=None, user=None):
     menu_mobile_actions = menu_mobile.Add(titre="Depuis le téléphone")
     menu_mobile_actions.Add(code="mobile_accueil", titre="Ouvrir l'espace mobile", icone="mobile")
     menu_mobile_actions.Add(code="mobile_justificatifs", titre="Photographier des justificatifs", icone="camera")
+    menu_mobile_actions.Add(code="mobile_presence", titre="Pointer les présences", icone="check-square-o")
+    menu_mobile_actions.Add(code="mobile_individus", titre="Fiches et infos médicales", icone="id-card-o")
     menu_mobile_actions.Add(code="mobile_article_ajouter", titre="Écrire un article", icone="newspaper-o")
     menu_mobile_actions.Add(code="mobile_album_ajouter", titre="Publier des photos", icone="picture-o")
 

@@ -1,0 +1,79 @@
+{% extends "mobile/base.html" %}
+
+{% block titre %}Fiches des inscrits{% endblock %}
+{% block entete %}Fiches des inscrits{% endblock %}
+
+{% block contenu %}
+
+    <fieldset class="m-section">
+        <legend>Activité</legend>
+        {% if activites %}
+            <select id="choix_activite" class="form-control">
+                {% for item in activites %}
+                    <option value="{{ item.pk }}" {% if activite and item.pk == activite.pk %}selected{% endif %}>
+                        {{ item.nom }}
+                    </option>
+                {% endfor %}
+            </select>
+        {% else %}
+            <p class="m-aide" style="margin-bottom:0;">Aucune activité accessible pour vos structures.</p>
+        {% endif %}
+    </fieldset>
+
+    {% if activite %}
+        <form method="get" style="margin-bottom:1rem;">
+            <input type="search" name="recherche" class="form-control" value="{{ recherche }}"
+                   placeholder="Rechercher un nom..." enterkeyhint="search">
+        </form>
+
+        {% if inscrits %}
+            {% for ligne in inscrits %}
+                <div class="m-tuile" style="align-items:stretch;">
+                    <span class="flex-grow-1" style="min-width:0;">
+                        <span class="m-titre">{{ ligne.individu.nom|upper }} {{ ligne.individu.prenom }}</span>
+                        <span class="m-sous">
+                            {% if ligne.individu.date_naiss %}{{ ligne.individu.date_naiss|date:"d/m/Y" }}{% endif %}
+                            {% if ligne.groupe %} — {{ ligne.groupe.nom }}{% endif %}
+                            {% if ligne.medical %}
+                                <br><i class="fa fa-medkit" style="color:#dc3545;"></i> Informations médicales
+                            {% endif %}
+                        </span>
+                    </span>
+                    <span class="d-flex flex-column justify-content-center" style="gap:.4rem;">
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ ligne.url_fiche }}"
+                           title="Voir les renseignements de {{ ligne.individu.prenom }}">
+                            <i class="fa fa-id-card-o"></i> Fiche
+                        </a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ ligne.url_documents }}" target="_blank"
+                           title="Fiche de renseignements{% if ligne.nbre_documents %} et {{ ligne.nbre_documents }} document(s){% endif %} de {{ ligne.individu.prenom }}">
+                            <i class="fa fa-file-pdf-o"></i> PDF{% if ligne.nbre_documents %} ({{ ligne.nbre_documents }}){% endif %}
+                        </a>
+                    </span>
+                </div>
+            {% endfor %}
+            <p class="m-aide text-center">{{ inscrits|length }} inscrit{{ inscrits|length|pluralize }}.</p>
+        {% else %}
+            <div class="m-vide">
+                <i class="fa fa-search"></i>
+                {% if recherche %}Aucun inscrit ne correspond à « {{ recherche }} ».
+                {% else %}Aucun inscrit sur cette activité.{% endif %}
+            </div>
+        {% endif %}
+    {% endif %}
+
+    <div class="m-actions">
+        <a class="btn btn-secondary" href="{% url 'mobile_accueil' %}">Terminé</a>
+    </div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // L'URL de base n'a pas de barre oblique finale : concaténer donnerait
+    // « /mobile/individus118/ ». On part donc d'un gabarit avec un identifiant factice.
+    var gabaritActivite = "{% url 'mobile_individus' idactivite=999999 %}";
+    $("#choix_activite").on("change", function() {
+        window.location.href = gabaritActivite.replace("999999", $(this).val());
+    });
+</script>
+{% endblock %}

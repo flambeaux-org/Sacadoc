@@ -19,7 +19,7 @@ D = decimal.Decimal
 
 
 PERMISSIONS_MOBILE = ["mobile_accueil", "mobile_justificatifs", "mobile_operation",
-                      "mobile_article", "mobile_album"]
+                      "mobile_article", "mobile_album", "mobile_individus", "mobile_presence"]
 
 
 def photo_factice(nom="ticket.jpg"):
@@ -125,7 +125,8 @@ class TestEcransMobiles(ComptaFictiveMixin, TestCase):
         for nom, kwargs in [("mobile_accueil", {}), ("mobile_justificatifs", {}),
                             ("mobile_operation_ajouter", {"type": "debit"}),
                             ("mobile_operation_ajouter", {"type": "credit"}),
-                            ("mobile_article_ajouter", {}), ("mobile_album_ajouter", {})]:
+                            ("mobile_article_ajouter", {}), ("mobile_album_ajouter", {}),
+                            ("mobile_individus", {})]:
             reponse = self.client.get(reverse(nom, kwargs=kwargs))
             self.assertEqual(reponse.status_code, 200, nom)
 
@@ -269,7 +270,8 @@ class TestStyleMobile(ComptaFictiveMixin, TestCase):
         """ {# ... #} sur deux lignes n'est pas reconnu par Django et sort tel quel """
         for nom, kwargs in [("mobile_accueil", {}), ("mobile_justificatifs", {}),
                             ("mobile_operation_ajouter", {"type": "debit"}),
-                            ("mobile_article_ajouter", {}), ("mobile_album_ajouter", {})]:
+                            ("mobile_article_ajouter", {}), ("mobile_album_ajouter", {}),
+                            ("mobile_individus", {})]:
             html = self.client.get(reverse(nom, kwargs=kwargs)).content.decode("utf-8")
             self.assertNotIn("{#", html, nom)
             self.assertNotIn("#}", html, nom)
@@ -426,3 +428,299 @@ class TestPublicationMobile(ComptaFictiveMixin, TestCase):
         self.assertEqual(operation.montant, D("8.40"))
         self.assertTrue(operation.document)
         self.assertEqual(operation.comptaventilation_set.count(), 1)
+
+
+class TerrainMixin(ComptaFictiveMixin):
+    """ Une activité avec un inscrit, pour les écrans de terrain """
+
+    @classmethod
+    def creer_terrain(cls):
+        from core.models import Activite, Famille, Groupe, Individu, Inscription, Rattachement
+        cls.activite = Activite.objects.create(nom="Camp 2026", structure=cls.structure,
+                                               date_debut=datetime.date(2026, 7, 1),
+                                               date_fin=datetime.date(2026, 7, 5))
+        cls.groupe = Groupe.objects.create(activite=cls.activite, nom="Les Loups", ordre=1)
+        cls.famille_terrain = Famille.objects.create(nom="MARTIN")
+        cls.enfant = Individu.objects.create(nom="MARTIN", prenom="Lea",
+                                             date_naiss=datetime.date(2015, 4, 2))
+        Rattachement.objects.create(individu=cls.enfant, famille=cls.famille_terrain, categorie=2)
+        cls.inscription = Inscription.objects.create(
+            famille=cls.famille_terrain, individu=cls.enfant, activite=cls.activite,
+            groupe=cls.groupe, date_debut=datetime.date(2026, 1, 1))
+
+
+class TestFichesDesInscrits(TerrainMixin, TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.creer_compta()
+        cls.creer_utilisateurs()
+        cls.creer_terrain()
+
+    def setUp(self):
+        accorder_permissions_mobile(self.comptable)
+        self.client.force_login(self.comptable)
+
+    def test_la_liste_montre_les_inscrits_de_l_activite(self):
+        reponse = self.client.get(reverse("mobile_individus"))
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertContains(reponse, "MARTIN")
+        self.assertContains(reponse, "Les Loups")
+
+    def test_la_recherche_filtre_la_liste(self):
+        self.assertContains(self.client.get(reverse("mobile_individus"), {"recherche": "mar"}), "MARTIN")
+        self.assertNotContains(self.client.get(reverse("mobile_individus"), {"recherche": "zzz"}), "Les Loups")
+
+    def test_la_fiche_s_affiche_en_html_et_non_en_pdf(self):
+        """ Une page légère, pas un PDF : c'est consulté en 4G sur le terrain """
+        reponse = self.client.get(reverse("mobile_individu_fiche", kwargs={"idindividu": self.enfant.pk}))
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse["Content-Type"].split(";")[0], "text/html")
+        self.assertContains(reponse, "Lea")
+        self.assertLess(len(reponse.content), 60000)
+
+    def test_la_fiche_montre_les_informations_medicales(self):
+        from core.models import CategorieInformation, Information
+        categorie = CategorieInformation.objects.create(nom="PAI")
+        Information.objects.create(individu=self.enfant, categorie=categorie, intitule="Asthme",
+                                   description="Ventoline si besoin", traitement_medical=True)
+
+        reponse = self.client.get(reverse("mobile_individu_fiche", kwargs={"idindividu": self.enfant.pk}))
+
+        self.assertContains(reponse, "Asthme")
+        self.assertContains(reponse, "Ventoline")
+        self.assertContains(reponse, "Traitement médical")
+
+    def test_un_individu_hors_perimetre_est_refuse(self):
+        from core.models import Individu
+        etranger = Individu.objects.create(nom="VOISIN", prenom="Paul")
+
+        reponse = self.client.get(reverse("mobile_individu_fiche", kwargs={"idindividu": etranger.pk}))
+
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn(reverse("mobile_individus"), reponse["Location"])
+
+
+class TestRegistrePresence(TerrainMixin, TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        from core.models import Registre
+        cls.creer_compta()
+        cls.creer_utilisateurs()
+        cls.creer_terrain()
+        cls.registre = Registre.objects.create(
+            nom="Camp juillet", activite=cls.activite, structure=cls.structure, type_date="ACT")
+
+    def setUp(self):
+        accorder_permissions_mobile(self.comptable)
+        from django.contrib.auth.models import Permission
+        from django.contrib.contenttypes.models import ContentType
+        from core.models import Utilisateur
+        ct = ContentType.objects.get_for_model(Utilisateur)
+        permission, _ = Permission.objects.get_or_create(
+            codename="registre_presence", content_type=ct, defaults={"name": "registre_presence"})
+        self.comptable.user_permissions.add(permission)
+        self.client.force_login(self.comptable)
+
+    def test_l_ecran_liste_les_dates_et_les_inscrits(self):
+        reponse = self.client.get(reverse("mobile_presence"))
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertContains(reponse, "MARTIN")
+        self.assertIn("01/07/2026", reponse.context["dates"])
+
+    def test_aucun_ecran_de_creation_de_registre(self):
+        """ On complète un registre existant, on n'en crée pas depuis le téléphone """
+        corps = self.client.get(reverse("mobile_presence")).content.decode("utf-8")
+
+        self.assertNotIn("config_registre", corps)
+        self.assertNotIn("Nouveau registre", corps)
+
+    def test_le_pointage_est_enregistre(self):
+        from core.models import Pointage
+        reponse = self.client.post(reverse("registre_presence_sauvegarder"), {
+            "id_registre": self.registre.pk, "date": "01/07/2026",
+            "id_individu": self.enfant.pk, "etat": "true"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertTrue(Pointage.objects.filter(registre=self.registre, individu=self.enfant).exists())
+
+    def test_la_page_montre_les_presences_deja_pointees(self):
+        from core.models import Pointage
+        Pointage.objects.create(registre=self.registre, individu=self.enfant,
+                                date_presence=datetime.date(2026, 7, 1))
+
+        reponse = self.client.get(reverse("mobile_presence"), {"date": "01/07/2026"})
+
+        self.assertEqual(reponse.context["nbre_presents"], 1)
+        self.assertContains(reponse, "m-present")
+
+    def test_sans_registre_l_ecran_renvoie_a_l_accueil(self):
+        from core.models import Registre
+        Registre.objects.all().delete()
+
+        reponse = self.client.get(reverse("mobile_presence"))
+
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn(reverse("mobile_accueil"), reponse["Location"])
+
+
+class TestRetourDepuisUneFiche(TerrainMixin, TestCase):
+    """ Revenir d'une fiche doit ramener à la liste telle qu'on l'a quittée """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.creer_compta()
+        cls.creer_utilisateurs()
+        cls.creer_terrain()
+
+    def setUp(self):
+        accorder_permissions_mobile(self.comptable)
+        self.client.force_login(self.comptable)
+
+    def test_le_lien_vers_la_fiche_emporte_l_activite_et_la_recherche(self):
+        reponse = self.client.get(reverse("mobile_individus", kwargs={"idactivite": self.activite.pk}),
+                                  {"recherche": "mar"})
+
+        url_fiche = reponse.context["inscrits"][0]["url_fiche"]
+
+        self.assertIn("activite=%s" % self.activite.pk, url_fiche)
+        self.assertIn("recherche=mar", url_fiche)
+
+    def test_le_retour_ramene_sur_l_activite_consultee(self):
+        reponse = self.client.get(reverse("mobile_individu_fiche", kwargs={"idindividu": self.enfant.pk}),
+                                  {"activite": self.activite.pk, "recherche": "mar"})
+
+        attendu = reverse("mobile_individus", kwargs={"idactivite": self.activite.pk})
+        self.assertTrue(reponse.context["url_retour"].startswith(attendu), reponse.context["url_retour"])
+        self.assertIn("recherche=mar", reponse.context["url_retour"])
+
+    def test_sans_contexte_le_retour_reste_la_liste_par_defaut(self):
+        reponse = self.client.get(reverse("mobile_individu_fiche", kwargs={"idindividu": self.enfant.pk}))
+
+        self.assertEqual(reponse.context["url_retour"], reverse("mobile_individus"))
+
+    def test_une_fiche_refusee_renvoie_aussi_sur_la_bonne_activite(self):
+        from core.models import Individu
+        etranger = Individu.objects.create(nom="VOISIN", prenom="Paul")
+
+        reponse = self.client.get(reverse("mobile_individu_fiche", kwargs={"idindividu": etranger.pk}),
+                                  {"activite": self.activite.pk})
+
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(reponse["Location"],
+                         reverse("mobile_individus", kwargs={"idactivite": self.activite.pk}))
+
+
+class TestDocumentsDeLIndividu(TerrainMixin, TestCase):
+    """ Recueil PDF des pièces fournies et des documents médicaux """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.creer_compta()
+        cls.creer_utilisateurs()
+        cls.creer_terrain()
+
+    def setUp(self):
+        accorder_permissions_mobile(self.comptable)
+        self.client.force_login(self.comptable)
+
+    def pdf_factice(self, nom="scan.pdf"):
+        # PDF minimal valide, suffisant pour être lu par pypdf
+        from reportlab.pdfgen import canvas
+        import io as _io
+        tampon = _io.BytesIO()
+        page = canvas.Canvas(tampon)
+        page.drawString(100, 700, "Document")
+        page.save()
+        return SimpleUploadedFile(nom, tampon.getvalue(), content_type="application/pdf")
+
+    def url(self):
+        return reverse("mobile_individu_documents", kwargs={"idindividu": self.enfant.pk})
+
+    def test_sans_piece_jointe_le_pdf_contient_quand_meme_la_fiche(self):
+        """ Même contenu que le bureau : la fiche de renseignements est toujours en tête """
+        reponse = self.client.get(self.url(), {"activite": self.activite.pk})
+
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn(".pdf", reponse["Location"])
+
+    def test_le_compteur_ne_porte_que_sur_les_pieces_jointes(self):
+        from core.models import CategorieInformation, Information, Piece, TypePiece
+        avant = self.client.get(reverse("mobile_individus")).context["inscrits"][0]["nbre_documents"]
+        type_piece = TypePiece.objects.create(nom="Attestation", public="individu")
+        Piece.objects.create(individu=self.enfant, famille=self.famille_terrain,
+                             type_piece=type_piece, document=self.pdf_factice())
+
+        apres = self.client.get(reverse("mobile_individus")).context["inscrits"][0]["nbre_documents"]
+
+        self.assertEqual((avant, apres), (0, 1))
+
+    def test_les_pieces_et_les_documents_medicaux_sont_assembles(self):
+        from core.models import CategorieInformation, Information, Piece, TypePiece
+        type_piece = TypePiece.objects.create(nom="Attestation", public="individu")
+        Piece.objects.create(individu=self.enfant, famille=self.famille_terrain,
+                             type_piece=type_piece, document=self.pdf_factice("attestation.pdf"))
+        categorie = CategorieInformation.objects.create(nom="PAI")
+        Information.objects.create(individu=self.enfant, categorie=categorie, intitule="Asthme",
+                                   document=self.pdf_factice("ordonnance.pdf"))
+
+        reponse = self.client.get(self.url())
+
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn(".pdf", reponse["Location"])
+
+    def test_un_individu_hors_perimetre_est_refuse(self):
+        from core.models import Individu
+        etranger = Individu.objects.create(nom="VOISIN", prenom="Paul")
+
+        reponse = self.client.get(reverse("mobile_individu_documents",
+                                          kwargs={"idindividu": etranger.pk}))
+
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn(reverse("mobile_individus"), reponse["Location"])
+
+    def test_la_liste_propose_toujours_le_bouton_pdf(self):
+        """ Le recueil contient au minimum la fiche : il y a toujours quelque chose à ouvrir """
+        html = self.client.get(reverse("mobile_individus")).content.decode("utf-8")
+
+        self.assertIn(reverse("mobile_individu_documents", kwargs={"idindividu": self.enfant.pk}), html)
+
+    def test_le_pdf_contient_la_fiche_puis_les_pieces(self):
+        from core.models import CategorieInformation, Information, Piece, TypePiece
+        from django.core.files.storage import default_storage
+        from pypdf import PdfReader
+        type_piece = TypePiece.objects.create(nom="Attestation", public="individu")
+        Piece.objects.create(individu=self.enfant, famille=self.famille_terrain,
+                             type_piece=type_piece, document=self.pdf_factice("attestation.pdf"))
+        categorie = CategorieInformation.objects.create(nom="PAI")
+        Information.objects.create(individu=self.enfant, categorie=categorie, intitule="Asthme",
+                                   document=self.pdf_factice("ordonnance.pdf"))
+        sans_piece = self.client.get(self.url())
+
+        # Un recueil avec deux pièces compte forcément plus de pages que la fiche seule
+        chemin = sans_piece["Location"].replace(default_storage.base_url, "")
+        with default_storage.open(chemin, "rb") as fichier:
+            pages = len(PdfReader(fichier).pages)
+        self.assertGreaterEqual(pages, 3)
+
+
+class TestPermissionDeLEcranIndividus(TerrainMixin, TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.creer_compta()
+        cls.creer_utilisateurs()
+        cls.creer_terrain()
+
+    def test_sans_la_permission_mobile_l_ecran_est_refuse(self):
+        """ C'est l'origine du 403 : la permission mobile_individus n'est pas accordée """
+        self.client.force_login(self.comptable)
+
+        reponse = self.client.get(reverse("mobile_individus"))
+
+        self.assertEqual(reponse.status_code, 403)

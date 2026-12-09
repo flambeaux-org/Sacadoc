@@ -5,54 +5,93 @@
 
 {% block contenu %}
 
-    <a class="m-tuile" href="{% url 'mobile_justificatifs' %}">
-        <i class="fa fa-camera m-icone"></i>
-        <span class="flex-grow-1">
-            <span class="m-titre">Photographier des justificatifs</span>
-            <span class="m-sous">Rattraper les dépenses sans pièce jointe</span>
-        </span>
-        {% if nbre_sans_justificatif %}
-            <span class="m-badge">{{ nbre_sans_justificatif }}</span>
-        {% else %}
-            <i class="fa fa-check text-success"></i>
-        {% endif %}
+    {% if nbre_sans_justificatif %}
+        <a class="m-vedette" href="{% url 'mobile_justificatifs' %}">
+            <i class="fa fa-camera"></i>
+            <span>
+                <b>{{ nbre_sans_justificatif }} justificatif{{ nbre_sans_justificatif|pluralize }} à photographier</b>
+                <span class="m-vedette-sous">Appuyez pour les rattraper maintenant</span>
+            </span>
+            <i class="fa fa-angle-right m-chevron"></i>
+        </a>
+    {% endif %}
+
+    <p class="m-groupe">Sur le terrain</p>
+
+    <a class="m-tuile" href="{% url 'mobile_presence' %}">
+        <i class="fa fa-check-square-o m-icone"></i>
+        <span class="flex-grow-1"><span class="m-titre">Pointer les présences</span></span>
+        <i class="fa fa-angle-right m-chevron"></i>
     </a>
+
+    <a class="m-tuile" href="{% url 'mobile_individus' %}">
+        <i class="fa fa-id-card-o m-icone"></i>
+        <span class="flex-grow-1"><span class="m-titre">Fiches et infos médicales</span></span>
+        <i class="fa fa-angle-right m-chevron"></i>
+    </a>
+
+    <p class="m-groupe">Comptabilité</p>
+
+    {% if not nbre_sans_justificatif %}
+        <a class="m-tuile" href="{% url 'mobile_justificatifs' %}">
+            <i class="fa fa-camera m-icone"></i>
+            <span class="flex-grow-1"><span class="m-titre">Photographier des justificatifs</span></span>
+            <i class="fa fa-check text-success"></i>
+        </a>
+    {% endif %}
 
     <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='debit' %}">
         <i class="fa fa-arrow-circle-down m-icone"></i>
-        <span class="flex-grow-1">
-            <span class="m-titre">Saisir une dépense</span>
-            <span class="m-sous">Avec sa photo de ticket</span>
-        </span>
+        <span class="flex-grow-1"><span class="m-titre">Saisir une dépense</span></span>
+        <i class="fa fa-angle-right m-chevron"></i>
     </a>
 
     <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='credit' %}">
         <i class="fa fa-arrow-circle-up m-icone"></i>
-        <span class="flex-grow-1">
-            <span class="m-titre">Saisir une recette</span>
-            <span class="m-sous">Encaissement, aide, remboursement</span>
-        </span>
+        <span class="flex-grow-1"><span class="m-titre">Saisir une recette</span></span>
+        <i class="fa fa-angle-right m-chevron"></i>
     </a>
+
+    <p class="m-groupe">Pour les familles</p>
 
     <a class="m-tuile" href="{% url 'mobile_album_ajouter' %}">
         <i class="fa fa-picture-o m-icone"></i>
-        <span class="flex-grow-1">
-            <span class="m-titre">Créer un album photos</span>
-            <span class="m-sous">Envoyer plusieurs photos d'un coup</span>
-        </span>
+        <span class="flex-grow-1"><span class="m-titre">Créer un album photos</span></span>
+        <i class="fa fa-angle-right m-chevron"></i>
     </a>
 
     <a class="m-tuile" href="{% url 'mobile_article_ajouter' %}">
         <i class="fa fa-newspaper-o m-icone"></i>
-        <span class="flex-grow-1">
-            <span class="m-titre">Écrire un article</span>
-            <span class="m-sous">Diffuser une information aux familles</span>
-        </span>
+        <span class="flex-grow-1"><span class="m-titre">Écrire un article</span></span>
+        <i class="fa fa-angle-right m-chevron"></i>
     </a>
 
     <p class="m-aide text-center" style="margin-top:1.5rem;">
-        Connecté en tant que {{ user.get_full_name|default:user.username }}.<br>
-        Ajoutez cette page à votre écran d'accueil pour y revenir en un geste.
+        {{ user.get_full_name|default:user.username }}
     </p>
 
+{% endblock %}
+
+{% block styles %}
+<style>
+    /* Une seule chose mise en avant : ce qui reste à faire */
+    .m-vedette {
+        display: flex; align-items: center; gap: 1rem;
+        background: var(--brun); color: #fff; border-radius: 12px;
+        padding: 1.1rem; margin-bottom: 1.4rem; text-decoration: none;
+        box-shadow: 0 2px 12px rgba(0,0,0,.25);
+    }
+    .m-vedette:hover, .m-vedette:focus { text-decoration: none; }
+    .m-vedette > i:first-child { font-size: 2rem; }
+    .m-vedette span { flex: 1; }
+    .m-vedette-sous { display: block; font-size: .88rem; opacity: .75; font-weight: 400; }
+
+    /* Intertitres discrets : ils structurent sans alourdir */
+    .m-groupe {
+        text-transform: uppercase; font-size: .78rem; font-weight: 700; letter-spacing: .04em;
+        color: #8a8a8a; margin: 1.3rem .35rem .5rem;
+    }
+    .m-tuile { min-height: 68px; padding: .9rem 1.1rem; margin-bottom: .6rem; }
+    .m-chevron { color: #ced4da; font-size: 1.4rem; }
+</style>
 {% endblock %}

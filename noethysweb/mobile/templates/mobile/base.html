@@ -113,6 +113,29 @@
         .m-contenu .add-row-comptaventilation_set,
         .m-contenu .delete-row-comptaventilation_set { display: inline-block; margin-top: .4rem; }
 
+        /* Le site colore les liens en #3c8dbc : bleu sur brun, ça jure.
+           Dans l'espace mobile, tout l'accent est brun.
+           Attention à la spécificité : `.m-contenu a` (0,1,1) l'emporte sur `.m-tuile`
+           (0,1,0). Les blocs qui ont leur propre couleur sont donc écrits `.m-contenu
+           a.xxx`, sans quoi ils héritent du brun — brun sur brun, illisible. */
+        .m-contenu a { color: var(--brun); }
+        .m-contenu a:hover, .m-contenu a:focus { color: #2a211c; }
+        .m-entete a, .m-entete a:hover, .m-entete a:focus { color: #fff; }
+        .m-contenu a.m-tuile, .m-contenu a.m-tuile:hover, .m-contenu a.m-tuile:focus { color: #212529; }
+        /* Tout ce qui est posé sur le brun s'écrit en blanc */
+        .m-contenu a.m-vedette, .m-contenu a.m-vedette:hover, .m-contenu a.m-vedette:focus,
+        .m-contenu a.m-vedette *, .m-contenu .btn-m-valider { color: #fff !important; }
+        .m-contenu .list-group a > i, .m-contenu .m-icone { color: var(--brun); }
+        .m-contenu .btn-outline-secondary {
+            border-color: var(--brun); color: var(--brun);
+        }
+        .m-contenu .btn-outline-secondary:hover, .m-contenu .btn-outline-secondary:focus {
+            background-color: var(--brun); border-color: var(--brun); color: #fff;
+        }
+        .m-contenu .form-control:focus, .m-contenu .custom-select:focus {
+            border-color: var(--brun); box-shadow: 0 0 0 .2rem rgba(62, 47, 40, .2);
+        }
+
         .m-apercu img { width: 100%; border-radius: 10px; margin-top: .6rem; }
         .m-aide { color: #6c757d; font-size: .88rem; }
         .m-vide { text-align: center; color: #6c757d; padding: 2.5rem 1rem; }
@@ -120,7 +143,7 @@
     </style>
     {% block styles %}{% endblock %}
 </head>
-<body class="accent-lightblue">
+<body>
 
 <div class="m-entete">
     {% if url_retour %}<a href="{{ url_retour }}" aria-label="Retour"><i class="fa fa-arrow-left fa-lg"></i></a>{% endif %}
