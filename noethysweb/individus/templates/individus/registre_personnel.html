@@ -18,7 +18,7 @@
                     </div>
                     <select id="choix_categorie" class="form-control">
                         {% for code, label in liste_categories %}
-                            <option {% if code == categorie %}selected{% endif %} value="{% url url_liste categorie=code %}">{{ label }}</option>
+                            <option {% if code == categorie %}selected{% endif %} value="{{ code }}">{{ label }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -149,9 +149,16 @@
             {% endembed %}
 
             <script>
+                // L'URL est fabriquée côté serveur et le <select> ne transporte qu'un
+                // identifiant numérique. Naviguer vers une adresse lue dans le DOM
+                // permettrait d'y glisser un « javascript: » par une option forgée
+                // (alerte CodeQL « DOM text reinterpreted as HTML »).
+                var gabaritActivite = "{% url url_liste categorie=999999 %}";
                 $(document).ready(function() {
                     $('#choix_categorie').change(function() {
-                        window.location.href = $(this).val();
+                        var idactivite = parseInt($(this).val(), 10);
+                        if (!idactivite) { return; }
+                        window.location.href = gabaritActivite.replace("999999", idactivite);
                     });
                 });
             </script>
