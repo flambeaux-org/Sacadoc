@@ -1,0 +1,145 @@
+{% extends "mobile/base.html" %}
+
+{% block titre %}Présences{% endblock %}
+{% block entete %}Registre de présence{% endblock %}
+
+{% block contenu %}
+
+    <fieldset class="m-section">
+        <legend>Registre</legend>
+        {% if registres|length > 1 %}
+            <select id="choix_registre" class="form-control" style="margin-bottom:.75rem;">
+                {% for item in registres %}
+                    <option value="{{ item.pk }}" {% if item.pk == registre.pk %}selected{% endif %}>
+                        {{ item.nom }} ({{ item.activite.nom }})
+                    </option>
+                {% endfor %}
+            </select>
+        {% else %}
+            <p style="margin-bottom:.75rem;"><b>{{ registre.nom }}</b>
+                <span class="m-aide">— {{ registre.activite.nom }}</span></p>
+        {% endif %}
+
+        {% if dates %}
+            <label for="choix_date">Date</label>
+            <select id="choix_date" class="form-control">
+                {% for item in dates %}
+                    <option value="{{ item }}" {% if item == date %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+        {% else %}
+            <p class="m-aide" style="margin-bottom:0;">
+                Ce registre n'a aucune date. Configurez-le sur ordinateur.
+            </p>
+        {% endif %}
+    </fieldset>
+
+    {% if date and individus %}
+        {% csrf_token %}
+        <p class="m-aide">
+            <span id="compteur"><b>{{ nbre_presents }}</b> présent{{ nbre_presents|pluralize }}</span>
+            sur {{ individus|length }} — appuyez sur un nom pour le pointer.
+        </p>
+
+        <div id="liste_individus">
+            {% for ligne in individus %}
+                <label class="m-tuile m-pointage {% if ligne.present %}m-present{% endif %}"
+                       id="ligne_{{ ligne.individu.pk }}">
+                    <input type="checkbox" class="pointage" data-individu="{{ ligne.individu.pk }}"
+                           {% if ligne.present %}checked{% endif %} style="display:none;">
+                    <i class="fa {% if ligne.present %}fa-check-circle{% else %}fa-circle-o{% endif %} m-icone"></i>
+                    <span class="flex-grow-1">
+                        <span class="m-titre">{{ ligne.individu.nom|upper }} {{ ligne.individu.prenom }}</span>
+                        {% if ligne.groupe %}<span class="m-sous">{{ ligne.groupe.nom }}</span>{% endif %}
+                    </span>
+                </label>
+            {% endfor %}
+        </div>
+    {% elif date %}
+        <div class="m-vide">
+            <i class="fa fa-users"></i>
+            Aucun inscrit sur cette activité.
+        </div>
+    {% endif %}
+
+    <div class="m-actions">
+        <a class="btn btn-secondary" href="{% url 'mobile_accueil' %}">Terminé</a>
+        {% if date and individus %}
+            <button type="button" id="tout_pointer" class="btn btn-m-valider">Tout présent</button>
+        {% endif %}
+    </div>
+
+{% endblock %}
+
+{% block styles %}
+<style>
+    .m-pointage { cursor: pointer; }
+    .m-pointage.m-present { background: #eaf7ed; }
+    .m-pointage.m-present i.m-icone { color: #28a745; }
+    .m-pointage i.m-icone { color: #adb5bd; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    var urlPointage = "{% url 'registre_presence_sauvegarder' %}";
+    var idRegistre = {{ registre.pk|default:0 }};
+    var dateChoisie = "{{ date }}";
+    var csrf = $("[name=csrfmiddlewaretoken]").val();
+
+    // Même piège que pour les activités : on passe par un gabarit d'URL
+    var gabaritRegistre = "{% url 'mobile_presence' idregistre=999999 %}";
+    $("#choix_registre").on("change", function() {
+        window.location.href = gabaritRegistre.replace("999999", $(this).val());
+    });
+    $("#choix_date").on("change", function() {
+        window.location.href = "?date=" + encodeURIComponent($(this).val());
+    });
+
+    function majCompteur() {
+        var n = $("#liste_individus .m-present").length;
+        $("#compteur").html("<b>" + n + "</b> présent" + (n > 1 ? "s" : ""));
+    }
+
+    function enregistrer(idIndividu, etat, ligne) {
+        return $.ajax({
+            url: urlPointage, type: "POST",
+            data: {id_registre: idRegistre, date: dateChoisie, id_individu: idIndividu,
+                   etat: etat, csrfmiddlewaretoken: csrf},
+            headers: {"X-Requested-With": "XMLHttpRequest"}
+        }).fail(function() {
+            // On remet la ligne dans son état d'avant plutôt que de laisser croire au succès
+            ligne.toggleClass("m-present");
+            ligne.find("input.pointage").prop("checked", ligne.hasClass("m-present"));
+            ligne.find("i.m-icone").toggleClass("fa-check-circle fa-circle-o");
+            majCompteur();
+            alert("Le pointage n'a pas pu être enregistré. Réessayez.");
+        });
+    }
+
+    $(document).on("change", "input.pointage", function() {
+        var input = $(this);
+        var ligne = input.closest(".m-pointage");
+        var etat = input.is(":checked");
+        ligne.toggleClass("m-present", etat);
+        ligne.find("i.m-icone").toggleClass("fa-check-circle", etat).toggleClass("fa-circle-o", !etat);
+        majCompteur();
+        enregistrer(input.data("individu"), etat, ligne);
+    });
+
+    $("#tout_pointer").on("click", function() {
+        var bouton = $(this).prop("disabled", true);
+        $.ajax({
+            url: urlPointage, type: "POST",
+            data: {id_registre: idRegistre, date: dateChoisie, id_individu: "tous",
+                   etat: true, csrfmiddlewaretoken: csrf},
+            headers: {"X-Requested-With": "XMLHttpRequest"},
+            success: function() { location.reload(); },
+            error: function() {
+                bouton.prop("disabled", false);
+                alert("Le pointage groupé n'a pas pu être enregistré.");
+            }
+        });
+    });
+</script>
+{% endblock %}

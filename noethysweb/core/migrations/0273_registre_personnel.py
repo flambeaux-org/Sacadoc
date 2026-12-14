@@ -8,7 +8,7 @@ import django_cryptography.fields
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0268_detecter_especes_existantes'),
+        ('core', '0272_affecter_permissions_mobile_terrain'),
     ]
 
     operations = [
