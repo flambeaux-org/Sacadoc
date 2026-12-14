@@ -1,0 +1,46 @@
+{% extends "mobile/base.html" %}
+{% load crispy_forms_tags %}
+{% load static %}
+
+{% block titre %}{{ titre_mobile }}{% endblock %}
+{% block entete %}{{ titre_mobile }}{% endblock %}
+
+{% block contenu %}
+
+    {% if form.errors %}
+        <div class="alert alert-danger">
+            <b>Il reste quelque chose à corriger :</b>
+            <ul style="margin-bottom:0;padding-left:1.1rem;">
+                {% for champ, erreurs in form.errors.items %}
+                    {% for erreur in erreurs %}<li>{{ erreur }}</li>{% endfor %}
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" id="form_mobile" novalidate>
+        {% csrf_token %}
+        {% block formulaire_avant %}{% endblock %}
+        {% crispy form %}
+        {% block formulaire_extra %}{% endblock %}
+
+        <div class="m-actions">
+            <a class="btn btn-secondary" href="{{ url_retour }}">Annuler</a>
+            <button type="submit" class="btn btn-m-valider">
+                <i class="fa fa-check margin-r-5"></i> {{ libelle_valider|default:"Enregistrer" }}
+            </button>
+        </div>
+    </form>
+
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        // Un double appui sur Enregistrer enverrait deux fois le formulaire
+        $("#form_mobile").on("submit", function() {
+            $(this).find("button[type=submit]").prop("disabled", true)
+                   .html('<i class="fa fa-spinner fa-spin margin-r-5"></i> Envoi...');
+        });
+    </script>
+    {% block scripts_extra %}{% endblock %}
+{% endblock %}
