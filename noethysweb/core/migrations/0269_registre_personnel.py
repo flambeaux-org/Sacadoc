@@ -2,6 +2,7 @@
 
 from django.db import migrations, models
 import django.db.models.deletion
+import django_cryptography.fields
 
 
 class Migration(migrations.Migration):
@@ -76,21 +77,21 @@ class Migration(migrations.Migration):
                 ('surnom', models.CharField(blank=True, default='', max_length=200, verbose_name='Totem / Surnom')),
                 ('prenom', models.CharField(blank=True, default='', max_length=200, verbose_name='Prénom')),
                 ('sexe', models.CharField(blank=True, choices=[('M', 'Masculin'), ('F', 'Féminin')], default='', max_length=1, verbose_name='Sexe')),
-                ('date_naissance', models.DateField(blank=True, null=True, verbose_name='Date de naissance')),
-                ('departement_naissance', models.CharField(blank=True, default='', max_length=10, verbose_name='Département de naissance')),
-                ('lieu_naissance', models.CharField(blank=True, default='', max_length=200, verbose_name='Lieu de naissance')),
+                ('date_naissance', django_cryptography.fields.encrypt(models.DateField(blank=True, null=True, verbose_name='Date de naissance'))),
+                ('departement_naissance', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=10, verbose_name='Département de naissance'))),
+                ('lieu_naissance', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=200, verbose_name='Lieu de naissance'))),
                 ('pays_naissance', models.CharField(blank=True, default='', max_length=200, verbose_name='Pays de naissance')),
                 ('nationalite', models.CharField(blank=True, default='', max_length=200, verbose_name='Nationalité')),
                 ('situation_famille', models.CharField(blank=True, choices=[('Célib.', 'Célibataire'), ('Mar.', 'Marié(e)'), ('Div.', 'Divorcé(e)'), ('Veuf', 'Veuf(ve)'), ('Pacsé', 'Pacsé(e)'), ('Concub.', 'Concubinage')], default='', max_length=20, verbose_name='Situation de famille')),
-                ('profession', models.CharField(blank=True, default='', max_length=200, verbose_name='Profession')),
-                ('adresse', models.CharField(blank=True, default='', max_length=300, verbose_name='Adresse')),
-                ('code_postal', models.CharField(blank=True, default='', max_length=20, verbose_name='Code postal')),
-                ('ville', models.CharField(blank=True, default='', max_length=200, verbose_name='Ville')),
-                ('tel_mobile', models.CharField(blank=True, default='', max_length=50, verbose_name='Tél. mobile')),
+                ('profession', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=200, verbose_name='Profession'))),
+                ('adresse', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=300, verbose_name='Adresse'))),
+                ('code_postal', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=20, verbose_name='Code postal'))),
+                ('ville', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=200, verbose_name='Ville'))),
+                ('tel_mobile', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=100, verbose_name='Tél. mobile'))),
                 ('mail', models.EmailField(blank=True, default='', max_length=300, verbose_name='E-mail')),
                 ('date_arrivee', models.DateField(blank=True, null=True, verbose_name="Date d'arrivée")),
                 ('date_depart', models.DateField(blank=True, null=True, verbose_name='Date de départ')),
-                ('num_secu', models.CharField(blank=True, default='', max_length=50, verbose_name='N° de sécurité sociale')),
+                ('num_secu', django_cryptography.fields.encrypt(models.CharField(blank=True, default='', max_length=50, verbose_name='N° de sécurité sociale'))),
                 ('stop_abus', models.BooleanField(default=False, verbose_name='Stop abus')),
                 ('observations', models.CharField(blank=True, default='', max_length=300, verbose_name='Observations')),
                 ('fonction', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, to='core.registrepersonnelfonction', verbose_name="Fonction dans l'équipe")),

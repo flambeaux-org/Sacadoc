@@ -4884,9 +4884,20 @@ class RegistrePersonnel(models.Model):
     def intitule(self):
         return self.activite.nom
 
+    # Une activité sans dates est enregistrée du 01/01/1977 au 01/01/2999 : ce ne sont pas des dates de séjour
+    @property
+    def date_debut(self):
+        debut = self.activite.date_debut
+        return None if not debut or debut.year == 1977 else debut
+
+    @property
+    def date_fin(self):
+        fin = self.activite.date_fin
+        return None if not fin or fin.year == 2999 else fin
+
     @property
     def dates(self):
-        debut, fin = self.activite.date_debut, self.activite.date_fin
+        debut, fin = self.date_debut, self.date_fin
         if debut and fin:
             return "Du %s au %s" % (debut.strftime("%d/%m/%Y"), fin.strftime("%d/%m/%Y"))
         if debut:
@@ -4906,6 +4917,7 @@ class RegistrePersonnelLigne(models.Model):
         ("Veuf", "Veuf(ve)"), ("Pacsé", "Pacsé(e)"), ("Concub.", "Concubinage"),
     ]
 
+    # Les données personnelles recopiées depuis la fiche individuelle y sont chiffrées : on les chiffre aussi ici
     idligne = models.AutoField(verbose_name="ID", primary_key=True)
     registre = models.ForeignKey(RegistrePersonnel, verbose_name="Registre", on_delete=models.CASCADE, related_name="lignes")
     # Trace de la fiche d'origine quand la ligne a été rapatriée depuis une famille
@@ -4918,18 +4930,18 @@ class RegistrePersonnelLigne(models.Model):
     surnom = models.CharField(verbose_name="Totem / Surnom", max_length=200, blank=True, default="")
     prenom = models.CharField(verbose_name="Prénom", max_length=200, blank=True, default="")
     sexe = models.CharField(verbose_name="Sexe", max_length=1, choices=SEXES, blank=True, default="")
-    date_naissance = models.DateField(verbose_name="Date de naissance", blank=True, null=True)
-    departement_naissance = models.CharField(verbose_name="Département de naissance", max_length=10, blank=True, default="")
-    lieu_naissance = models.CharField(verbose_name="Lieu de naissance", max_length=200, blank=True, default="")
+    date_naissance = encrypt(models.DateField(verbose_name="Date de naissance", blank=True, null=True))
+    departement_naissance = encrypt(models.CharField(verbose_name="Département de naissance", max_length=10, blank=True, default=""))
+    lieu_naissance = encrypt(models.CharField(verbose_name="Lieu de naissance", max_length=200, blank=True, default=""))
     pays_naissance = models.CharField(verbose_name="Pays de naissance", max_length=200, blank=True, default="")
     nationalite = models.CharField(verbose_name="Nationalité", max_length=200, blank=True, default="")
     situation_famille = models.CharField(verbose_name="Situation de famille", max_length=20, choices=SITUATIONS_FAMILLE, blank=True, default="")
-    profession = models.CharField(verbose_name="Profession", max_length=200, blank=True, default="")
+    profession = encrypt(models.CharField(verbose_name="Profession", max_length=200, blank=True, default=""))
 
-    adresse = models.CharField(verbose_name="Adresse", max_length=300, blank=True, default="")
-    code_postal = models.CharField(verbose_name="Code postal", max_length=20, blank=True, default="")
-    ville = models.CharField(verbose_name="Ville", max_length=200, blank=True, default="")
-    tel_mobile = models.CharField(verbose_name="Tél. mobile", max_length=50, blank=True, default="")
+    adresse = encrypt(models.CharField(verbose_name="Adresse", max_length=300, blank=True, default=""))
+    code_postal = encrypt(models.CharField(verbose_name="Code postal", max_length=20, blank=True, default=""))
+    ville = encrypt(models.CharField(verbose_name="Ville", max_length=200, blank=True, default=""))
+    tel_mobile = encrypt(models.CharField(verbose_name="Tél. mobile", max_length=100, blank=True, default=""))
     mail = models.EmailField(verbose_name="E-mail", max_length=300, blank=True, default="")
 
     date_arrivee = models.DateField(verbose_name="Date d'arrivée", blank=True, null=True)
@@ -4940,7 +4952,7 @@ class RegistrePersonnelLigne(models.Model):
                                       on_delete=models.PROTECT, related_name="lignes")
     qualification_complementaire = models.ForeignKey(RegistrePersonnelQualification, verbose_name="Qualification complémentaire",
                                                      blank=True, null=True, on_delete=models.PROTECT, related_name="lignes_complementaires")
-    num_secu = models.CharField(verbose_name="N° de sécurité sociale", max_length=50, blank=True, default="")
+    num_secu = encrypt(models.CharField(verbose_name="N° de sécurité sociale", max_length=50, blank=True, default=""))
     stop_abus = models.BooleanField(verbose_name="Stop abus", default=False)
     observations = models.CharField(verbose_name="Observations", max_length=300, blank=True, default="")
 

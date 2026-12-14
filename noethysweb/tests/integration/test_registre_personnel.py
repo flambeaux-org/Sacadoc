@@ -81,6 +81,37 @@ def test_l_entete_est_repris_de_l_activite(navigateur, activite):
 
 
 @pytest.mark.django_db
+def test_une_activite_sans_dates_ne_prerempli_pas_de_dates(navigateur):
+    """Une activité illimitée est enregistrée du 01/01/1977 au 01/01/2999 : pas des dates de séjour."""
+    activite = ActiviteFactory(date_debut=datetime.date(1977, 1, 1), date_fin=datetime.date(2999, 1, 1))
+    utilisateur = UtilisateurFactory()
+    utilisateur.structures.add(activite.structure)
+    navigateur.force_login(utilisateur)
+    navigateur.get(url_liste(activite))
+    registre = RegistrePersonnel.objects.get(activite=activite)
+
+    assert (registre.date_debut, registre.date_fin, registre.dates) == (None, None, "")
+    reponse = navigateur.get(reverse("registre_personnel_ajouter", kwargs={"categorie": activite.pk}))
+    initial = reponse.context["form"].initial
+    assert initial["date_arrivee"] is None and initial["date_depart"] is None
+
+
+@pytest.mark.django_db
+def test_les_donnees_personnelles_sont_chiffrees_en_base(navigateur, activite):
+    from django.db import connection
+    navigateur.get(url_liste(activite))
+    registre = RegistrePersonnel.objects.get(activite=activite)
+    ligne = RegistrePersonnelLigne.objects.create(registre=registre, nom="X", num_secu="1850767123456", ville="Strasbourg")
+
+    with connection.cursor() as curseur:
+        curseur.execute("SELECT num_secu, ville FROM registre_personnel_lignes WHERE idligne = %s", [ligne.pk])
+        brut = curseur.fetchone()
+    assert b"1850767123456" not in bytes(brut[0]) and b"Strasbourg" not in bytes(brut[1])
+    ligne.refresh_from_db()
+    assert (ligne.num_secu, ligne.ville) == ("1850767123456", "Strasbourg")
+
+
+@pytest.mark.django_db
 def test_l_entete_suit_les_modifications_de_l_activite(navigateur, activite):
     navigateur.get(url_liste(activite))
     registre = RegistrePersonnel.objects.get(activite=activite)
@@ -247,7 +278,8 @@ def test_la_synthese_compte_les_effectifs(listes_par_defaut):
     assert synthese["Stagiaires"] == 1
     assert synthese["Sans qualification renseignée"] == 1
     assert synthese["Non déclarés"] == 1
-    assert synthese["Taux de diplômés"] == "33 %"
+    # Taux calculé sur les seuls animateurs (qualification d'animation) : 1 diplômé sur 2
+    assert synthese["Taux de diplômés"] == "50 %"
 
 
 @pytest.mark.django_db

@@ -72,6 +72,9 @@ def Get_synthese(lignes):
     hommes = len([l for l in lignes if l.sexe == "M"])
     femmes = len([l for l in lignes if l.sexe == "F"])
     diplomes = len([l for l in lignes if l.qualification and l.qualification.diplome])
+    # Le taux réglementaire se calcule sur les seuls animateurs (qualification d'animation, "sans formation" compris)
+    animateurs = [l for l in lignes if l.qualification and l.qualification.categorie == RegistrePersonnelQualification.CATEGORIE_ANIMATION]
+    animateurs_diplomes = len([l for l in animateurs if l.qualification.diplome])
     stagiaires = len([l for l in lignes if l.qualification and l.qualification.stagiaire])
     sans_qualification = len([l for l in lignes if not l.qualification])
     non_declares = len([l for l in lignes if not l.declare])
@@ -97,17 +100,16 @@ def Get_synthese(lignes):
         ("Sans qualification renseignée", sans_qualification),
         ("Non déclarés", non_declares),
     ]
-    # Le taux réglementaire se calcule sur les seuls encadrants qualifiés
-    if total:
-        synthese.append(("Taux de diplômés", "%d %%" % round(diplomes * 100 / total)))
+    if animateurs:
+        synthese.append(("Taux de diplômés", "%d %%" % round(animateurs_diplomes * 100 / len(animateurs))))
     return synthese
 
 
 def Get_urssaf(registre, lignes):
     """ Coût URSSAF du registre, au barème de l'année du séjour """
-    activite = registre.activite
-    annee = (activite.date_debut or activite.date_fin).year if (activite.date_debut or activite.date_fin) else None
-    bareme = utils_urssaf.Get_bareme(structure=activite.structure, annee=annee)
+    date_sejour = registre.date_debut or registre.date_fin
+    annee = date_sejour.year if date_sejour else None
+    bareme = utils_urssaf.Get_bareme(structure=registre.activite.structure, annee=annee)
     resultat = utils_urssaf.Calculer(lignes, bareme)
     resultat["annee"] = annee
     return resultat
@@ -191,11 +193,16 @@ class Liste(Page, crud.Liste):
         return context
 
     class datatable_class(MyDatatable):
-        filtres = ["idligne", "ordre", "nom", "prenom", "surnom", "ville", "num_secu"]
+        # Les colonnes chiffrées ne peuvent être ni filtrées ni triées en base
+        filtres = ["idligne", "ordre", "nom", "prenom", "surnom"]
 
         declare = columns.TextColumn("Déc.", sources=["declare"], processor="Get_declare")
         identite = columns.TextColumn("Nom et prénom", sources=["nom", "prenom"], processor="Get_identite")
         nbre_jours = columns.TextColumn("Jours", sources=None, processor="Get_nbre_jours")
+        date_naissance = columns.TextColumn("Naissance", sources=None, processor="Get_date_naissance")
+        ville = columns.TextColumn("Ville", sources=None, processor="Get_ville")
+        tel_mobile = columns.TextColumn("Tél.", sources=None, processor="Get_tel_mobile")
+        num_secu = columns.TextColumn("N° sécu", sources=None, processor="Get_num_secu")
         fonction = columns.TextColumn("Fonction", sources=["fonction__nom"])
         qualification = columns.TextColumn("Qualif.", sources=["qualification__code"], processor="Get_qualification")
         actions = columns.TextColumn("Actions", sources=None, processor="Get_actions")
@@ -207,20 +214,15 @@ class Liste(Page, crud.Liste):
                        "num_secu", "actions"]
             ordering = ["ordre"]
             processors = {
-                "date_naissance": helpers.format_date("%d/%m/%Y"),
                 "date_arrivee": helpers.format_date("%d/%m/%Y"),
                 "date_depart": helpers.format_date("%d/%m/%Y"),
             }
             labels = {
                 "ordre": "N°",
                 "sexe": "Sexe",
-                "date_naissance": "Naissance",
-                "ville": "Ville",
-                "tel_mobile": "Tél.",
                 "mail": "E-mail",
                 "date_arrivee": "Arrivée",
                 "date_depart": "Départ",
-                "num_secu": "N° sécu",
                 "surnom": "Totem",
             }
 
@@ -234,6 +236,18 @@ class Liste(Page, crud.Liste):
             if instance.nom_marital:
                 nom = "%s (%s)" % (instance.nom_marital.upper(), nom)
             return "%s %s" % (nom, instance.prenom or "")
+
+        def Get_date_naissance(self, instance, **kwargs):
+            return instance.date_naissance.strftime("%d/%m/%Y") if instance.date_naissance else ""
+
+        def Get_ville(self, instance, **kwargs):
+            return instance.ville or ""
+
+        def Get_tel_mobile(self, instance, **kwargs):
+            return instance.tel_mobile or ""
+
+        def Get_num_secu(self, instance, **kwargs):
+            return instance.num_secu or ""
 
         def Get_nbre_jours(self, instance, **kwargs):
             return instance.nbre_jours or ""
@@ -287,8 +301,8 @@ class Ajouter(SaisieLigne, crud.Ajouter):
         # Numérotation continue des lignes du registre, sans doublon après une suppression
         initial["ordre"] = (registre.lignes.aggregate(Max("ordre"))["ordre__max"] or 0) + 1 if registre else 1
         if registre:
-            initial["date_arrivee"] = registre.activite.date_debut
-            initial["date_depart"] = registre.activite.date_fin
+            initial["date_arrivee"] = registre.date_debut
+            initial["date_depart"] = registre.date_fin
 
         individu = self.Get_individu()
         if individu:
