@@ -18,7 +18,7 @@
                     </div>
                     <select id="choix_categorie" class="form-control">
                         {% for code, label in liste_categories %}
-                            <option {% if code == categorie %}selected{% endif %} value="{% if not code %}{% url url_liste %}{% else %}{% url url_liste categorie=code %}{% endif %}">{{ label }}</option>
+                            <option {% if code == categorie %}selected{% endif %} value="{{ code }}">{{ label }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -48,11 +48,19 @@
             {% endif %}
 
             <script>
-                function On_change_categorie() {
-                    window.location.href=$(this).val();
-                }
+                // Les adresses sont fabriquées par Django et conservées ici : le <select>
+                // ne transporte qu'un code. Naviguer vers une URL lue dans le DOM
+                // permettrait d'y glisser un « javascript: » (CodeQL js/xss-through-dom).
+                var urlsNavigation = {
+                    {% for code, label in liste_categories %}
+                        "{{ code|escapejs }}": "{% if not code %}{% url url_liste %}{% else %}{% url url_liste categorie=code %}{% endif %}"{% if not forloop.last %},{% endif %}
+                    {% endfor %}
+                };
                 $(document).ready(function() {
-                    $('#choix_categorie').change(On_change_categorie);
+                    $('#choix_categorie').change(function() {
+                        var url = urlsNavigation[$(this).val()];
+                        if (url) { window.location.href = url; }
+                    });
 
                     // --- SCRIPT GLOBAL DE POINTAGE ---
                     // La délégation sur $(document) permet de détecter les coches même après un rechargement Ajax de la Datatable

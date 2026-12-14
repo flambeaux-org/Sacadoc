@@ -21,21 +21,19 @@
                     </div>
                     <select id="choix_sondage" class="form-control">
                         {% for pk, titre in liste_sondages %}
-                            {% with url_temp="sondages_reponses_"|add:type_affichage %}
-                                <option {% if pk == idsondage %}selected{% endif %} value="{% if not pk %}{% url url_temp %}{% else %}{% url url_temp idsondage=pk %}{% endif %}">{{ titre }}</option>
-                            {% endwith %}
+                            <option {% if pk == idsondage %}selected{% endif %} value="{{ pk }}">{{ titre }}</option>
                         {% endfor %}
                     </select>
 
                     <div class="btn-group btn-group-toggle ml-3">
                         <label class="btn {% if type_affichage == "resume" %}btn-primary{% else %}btn-default{% endif %}">
-                            <input type="radio" name="choix_type_affichage" data-url="{% if idsondage %}{% url 'sondages_reponses_resume' idsondage=idsondage %}{% else %}{% endif %}"><i class="fa fa-pie-chart margin-r-5"></i>Résumé
+                            <input type="radio" name="choix_type_affichage" data-affichage="resume"><i class="fa fa-pie-chart margin-r-5"></i>Résumé
                         </label>
                         <label class="btn {% if type_affichage == "tableau" %}btn-primary{% else %}btn-default{% endif %}">
-                            <input type="radio" name="choix_type_affichage" data-url="{% if idsondage %}{% url 'sondages_reponses_tableau' idsondage=idsondage %}{% else %}{% endif %}"><i class="fa fa-table margin-r-5"></i>Tableau
+                            <input type="radio" name="choix_type_affichage" data-affichage="tableau"><i class="fa fa-table margin-r-5"></i>Tableau
                         </label>
                         <label class="btn {% if type_affichage == "detail" %}btn-primary{% else %}btn-default{% endif %}">
-                            <input type="radio" name="choix_type_affichage" data-url="{% if idsondage %}{% url 'sondages_reponses_detail' idsondage=idsondage %}{% else %}{% endif %}"><i class="fa fa-list-alt margin-r-5"></i>Détail
+                            <input type="radio" name="choix_type_affichage" data-affichage="detail"><i class="fa fa-list-alt margin-r-5"></i>Détail
                         </label>
                     </div>
                 </div>
@@ -46,12 +44,31 @@
             {% endblock %}
 
             <script>
+                // Les adresses viennent de Django, pas du DOM : le <select> et les
+                // boutons ne transportent qu'un code (CodeQL js/xss-through-dom).
+                {% with url_temp="sondages_reponses_"|add:type_affichage %}
+                var urlsSondages = {
+                    {% for pk, titre in liste_sondages %}
+                        "{{ pk|escapejs }}": "{% if not pk %}{% url url_temp %}{% else %}{% url url_temp idsondage=pk %}{% endif %}"{% if not forloop.last %},{% endif %}
+                    {% endfor %}
+                };
+                {% endwith %}
+                var urlsAffichage = {
+                    {% if idsondage %}
+                        "resume": "{% url 'sondages_reponses_resume' idsondage=idsondage %}",
+                        "tableau": "{% url 'sondages_reponses_tableau' idsondage=idsondage %}",
+                        "detail": "{% url 'sondages_reponses_detail' idsondage=idsondage %}"
+                    {% endif %}
+                };
+
                 function On_change_sondage() {
-                    window.location.href = $(this).val();
+                    var url = urlsSondages[$(this).val()];
+                    if (url) { window.location.href = url; }
                 }
 
                 $("input[name=choix_type_affichage]").on("click", function(event){
-                    window.location.href = $(this).data("url");
+                    var url = urlsAffichage[$(this).data("affichage")];
+                    if (url) { window.location.href = url; }
                 })
 
                 $(document).ready(function() {

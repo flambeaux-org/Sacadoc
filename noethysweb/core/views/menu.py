@@ -225,6 +225,13 @@ def GetMenuPrincipal(organisateur=None, user=None):
     menu_registre.Add(code="registre_presence", titre="Remplir et exporter un registre de présence", icone="file-text-o")
     menu_registre.Add(code="config_registre_liste", titre="Configurer un registre de présence", icone="file-text-o")
 
+    menu_registre_personnel = menu_individus.Add(titre="Registre du personnel")
+    menu_registre_personnel.Add(code="registre_personnel", titre="Remplir le registre du personnel d'une activité", icone="file-text-o")
+    # Le paramétrage des listes et du barème est commun à toutes les structures : réservé au staff
+    menu_registre_personnel.Add(code="registre_personnel_fonctions_liste", titre="Fonctions dans l'équipe", icone="file-text-o", staff_only=True)
+    menu_registre_personnel.Add(code="registre_personnel_qualifications_liste", titre="Qualifications", icone="file-text-o", staff_only=True)
+    menu_registre_personnel.Add(code="baremes_urssaf_liste", titre="Barèmes URSSAF", icone="file-text-o", staff_only=True)
+
     # menu_inscriptions.Add(code="liste_inscriptions_refus", titre="Liste des inscriptions refusées", icone="file-text-o")
     # menu_inscriptions.Add(code="suivi_inscriptions", titre="Suivi des inscriptions", icone="file-text-o")
     # menu_inscriptions.Add(code="inscriptions_impression", titre="Imprimer des inscriptions", icone="file-text-o")

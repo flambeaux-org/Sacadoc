@@ -17,7 +17,7 @@
                 </div>
                 <select id="choix_categorie" class="form-control">
                     {% for code, label in liste_categories %}
-                        <option {% if code == categorie %}selected{% endif %} value="{% if not code %}{% url url_liste %}{% else %}{% url url_liste categorie=code %}{% endif %}">{{ label }}</option>
+                        <option {% if code == categorie %}selected{% endif %} value="{{ code }}">{{ label }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -290,8 +290,15 @@
             {% endif %}
 
             <script>
+                    // Les adresses viennent de Django, pas du DOM (CodeQL js/xss-through-dom)
+                    var urlsNavigation = {
+                        {% for code, label in liste_categories %}
+                            "{{ code|escapejs }}": "{% if not code %}{% url url_liste %}{% else %}{% url url_liste categorie=code %}{% endif %}"{% if not forloop.last %},{% endif %}
+                        {% endfor %}
+                    };
                 function On_change_categorie() {
-                    window.location.href=$(this).val();
+                    var url = urlsNavigation[$(this).val()];
+                    if (url) { window.location.href = url; }
                 }
 
                 function Envoyer_verification(liste_id, etat, callback) {
