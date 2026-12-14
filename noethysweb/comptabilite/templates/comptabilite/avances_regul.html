@@ -30,6 +30,7 @@
             var selected_ops = $("#id_operations").val();  // récupère les IDs sélectionnés
             var date = $("#id_date").val();                // récupère la nouvelle date choisie
             var mode_id = $("#id_mode_id").val();          // <-- récupère le mode sélectionné
+            var regul_id = $("#id_regul_id").val();        // vide en création, rempli en modification
 
             if(!selected_ops || selected_ops.length == 0){
                 alert("Veuillez sélectionner au moins une opération !");
@@ -43,7 +44,8 @@
                     'csrfmiddlewaretoken': '{{ csrf_token }}',
                     'operations[]': selected_ops,
                     'date': date,
-                    'mode_id' : mode_id
+                    'mode_id' : mode_id,
+                    'regul_id' : regul_id
                 },
                 success: function(data){
                     if(data.success){

@@ -15,7 +15,8 @@ from core.views import crud
 from core.models import ComptaOperation, ComptaVentilation, CompteBancaire
 from core.utils import utils_texte, utils_parametres
 from comptabilite.utils import utils_controles, utils_rapprochement
-from comptabilite.utils.utils_compta import Agreger, Convert_date, Convert_montant, Get_url_modifier  # noqa: F401
+from django.utils.html import format_html
+from comptabilite.utils.utils_compta import Agreger, Convert_date, Convert_montant, Get_url_modifier, Url_reglement  # noqa: F401
 
 CATEGORIE_PARAMETRES = "verification_compta"
 PARAMETRES_DEFAUT = {"date_debut": "", "date_fin": "", "solde_releve": ""}
@@ -154,6 +155,13 @@ def Get_html_totaux(idcompte, date_debut=None, date_fin=None, solde_releve=None,
         fm(t["debit_periode"]), fm(t["credit_periode"]),
         t["nbre_total"], t["nbre_total_verification"],
     )
+
+
+def Familles_concernees(lignes, cle):
+    """ Familles d'un même sens (débitrices ou créditrices) sur toutes les activités """
+    familles = [famille for ligne in lignes for famille in ligne[cle]]
+    familles.sort(key=lambda famille: (-famille["montant"], famille["nom"]))
+    return familles
 
 
 @require_POST
@@ -331,13 +339,26 @@ class Liste(Page, crud.Liste):
         soldes_activites = resultat_soldes["lignes"]
         context["soldes_activites"] = soldes_activites
         context["soldes_activites_archivees"] = resultat_soldes["archivees"]
-        solde_total = sum((ligne["solde"] for ligne in soldes_activites), decimal.Decimal(0))
+        def Total(cle):
+            return sum((ligne[cle] for ligne in soldes_activites), decimal.Decimal(0))
+
+        solde_total = Total("solde")
         context["soldes_activites_totaux"] = {
-            "facture": sum((ligne["facture"] for ligne in soldes_activites), decimal.Decimal(0)),
-            "regle": sum((ligne["regle"] for ligne in soldes_activites), decimal.Decimal(0)),
+            "facture": Total("facture"),
+            "regle": Total("regle"),
             "solde": solde_total,
             # Montant positif à afficher quand les familles doivent encore de l'argent
             "reste_du": -solde_total,
+            # Dû et trop-perçu ne se compensent pas : un solde net nul peut cacher
+            # une famille à relancer et une autre à rembourser.
+            "du": Total("du"),
+            "avoir": Total("avoir"),
+            "nbre_debiteurs": sum(ligne["nbre_debiteurs"] for ligne in soldes_activites),
+            "nbre_crediteurs": sum(ligne["nbre_crediteurs"] for ligne in soldes_activites),
+            # Une même famille peut apparaître sur plusieurs activités : la ligne de total
+            # cumule les écarts, pas les familles.
+            "debiteurs": Familles_concernees(soldes_activites, "debiteurs"),
+            "crediteurs": Familles_concernees(soldes_activites, "crediteurs"),
         }
         return context
 
@@ -382,7 +403,15 @@ class Liste(Page, crud.Liste):
             regul = ""
             if not instance.regul_avance and instance.remb_avance:
                 regul = " - régularisée"
-            return "%s%s%s" % (instance.libelle, avance_nom, regul)
+            libelle = "%s%s%s" % (instance.libelle, avance_nom, regul)
+            # Le libellé mène au règlement : c'est là que tout se corrige
+            vue = kwargs.get("view")
+            url_reglement = Url_reglement(instance, retour=vue.request.path if vue else None)
+            if url_reglement:
+                return format_html(
+                    '<a href="{}" title="Ouvrir le règlement">{}</a> <i class="fa fa-lock text-muted" '
+                    'title="Opération issue d\'un règlement : non modifiable ici"></i>', url_reglement, libelle)
+            return libelle
 
         def Get_montant_debit(self, instance, **kwargs):
             if instance.type == "debit":
@@ -402,7 +431,10 @@ class Liste(Page, crud.Liste):
             # ne garde que le chemin, qui porte le compte, pour éviter une URL démesurée.
             vue = kwargs.get("view")
             retour = vue.request.path if vue else None
-            html = [self.Create_bouton_modifier(url=Get_url_modifier(instance, retour=retour))]
+            # Une opération issue d'un règlement renvoie vers le règlement, seul endroit
+            # où elle peut être corrigée
+            titre = "Modifier le règlement associé" if instance.reglement_id else "Modifier"
+            html = [self.Create_bouton_modifier(url=Get_url_modifier(instance, retour=retour), title=titre)]
             if instance.document:
                 html.append(self.Create_bouton_ouvrir(url=instance.document.url))
             return self.Create_boutons_actions(html)
