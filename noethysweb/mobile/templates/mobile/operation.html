@@ -1,0 +1,39 @@
+{% extends "mobile/formulaire.html" %}
+
+{% block formulaire_avant %}
+    {# Le compte vient en premier : il détermine le numéro de pièce et le périmètre #}
+    <fieldset class="m-section">
+        <legend>Compte</legend>
+        {% if comptes|length > 1 %}
+            <select id="choix_compte" class="form-control">
+                {% for item in comptes %}
+                    <option value="{{ item.pk }}" {% if item.pk == compte.pk %}selected{% endif %}>
+                        {{ item.nom }}{% if item.especes %} (caisse){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+            <p class="m-aide" style="margin-top:.4rem;margin-bottom:0;">
+                Changer de compte recharge le formulaire.
+            </p>
+        {% else %}
+            <p style="margin-bottom:0;"><b>{{ compte.nom }}</b></p>
+        {% endif %}
+    </fieldset>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+    $("#choix_compte").on("change", function() {
+        window.location.href = "?compte=" + $(this).val();
+    });
+
+    // Aperçu immédiat du justificatif photographié
+    $(document).on("change", "#id_document", function() {
+        $("#apercu_justificatif").remove();
+        var fichier = this.files && this.files[0];
+        if (!fichier || fichier.type.indexOf("image/") !== 0) { return; }
+        $(this).after('<div id="apercu_justificatif" class="m-apercu"><img src="'
+            + URL.createObjectURL(fichier) + '" alt=""></div>');
+    });
+</script>
+{% endblock %}

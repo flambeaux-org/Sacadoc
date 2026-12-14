@@ -7,7 +7,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0264_alter_modereglement_encaissement'),
+        ('core', '0272_affecter_permissions_mobile_terrain'),
     ]
 
     operations = [

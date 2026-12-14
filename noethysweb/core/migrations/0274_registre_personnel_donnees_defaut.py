@@ -83,7 +83,7 @@ def supprimer(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0265_registre_personnel"),
+        ("core", "0273_registre_personnel"),
     ]
 
     operations = [

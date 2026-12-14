@@ -23,7 +23,7 @@ from tests.unit.factories import (ActiviteFactory, IndividuFactory, Organisateur
 @pytest.fixture
 def listes_par_defaut(db):
     """Les tests tournent avec --nomigrations : on rejoue le peuplement de la migration."""
-    migration = importlib.import_module("core.migrations.0266_registre_personnel_donnees_defaut")
+    migration = importlib.import_module("core.migrations.0274_registre_personnel_donnees_defaut")
     migration.creer(django_apps, None)
     return migration
 

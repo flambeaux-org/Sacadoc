@@ -61,7 +61,7 @@ def retirer(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0266_registre_personnel_donnees_defaut"),
+        ("core", "0274_registre_personnel_donnees_defaut"),
     ]
 
     operations = [

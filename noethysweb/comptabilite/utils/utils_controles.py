@@ -307,7 +307,7 @@ def Get_soldes_activites(idcompte, date_situation=None):
     pour qu'il reste visible sans polluer le total.
     """
     import datetime
-    from core.models import Activite, Inscription, Prestation, Ventilation
+    from core.models import Activite, Famille, Inscription, Prestation, Ventilation
 
     compte = CompteBancaire.objects.filter(pk=idcompte).first()
     structure_id = compte.structure_id if compte else None
@@ -318,19 +318,61 @@ def Get_soldes_activites(idcompte, date_situation=None):
         date_situation = datetime.date.today()
 
     def Totaux(activites):
-        """ Renvoie {idactivite: (facture, regle)} avec le filtrage de Liste des soldes """
+        """
+        Renvoie {idactivite: {facture, regle, solde, du, avoir, nbre_debiteurs, nbre_crediteurs}}
+        avec le filtrage de Liste des soldes.
+
+        Le détail famille par famille est indispensable : une famille à -40 € et une autre
+        à +40 € donnent un solde d'activité nul, alors qu'il y a bien une relance à faire
+        d'un côté et un remboursement de l'autre.
+        """
         if not activites:
             return {}
         familles_inscrites = Inscription.objects.filter(activite__in=activites).values("famille")
         prestations = Prestation.objects.filter(
             activite__in=activites, date__lte=date_situation, famille__in=familles_inscrites)
-        factures = {ligne["activite"]: ligne["total"] or ZERO for ligne in
-                    prestations.values("activite").annotate(total=Sum("montant"))}
-        regles = {ligne["prestation__activite"]: ligne["total"] or ZERO for ligne in
-                  Ventilation.objects.filter(prestation__in=prestations)
-                  .values("prestation__activite").annotate(total=Sum("montant"))}
-        return {idactivite: (Arrondi(factures.get(idactivite, ZERO)), Arrondi(regles.get(idactivite, ZERO)))
-                for idactivite in set(factures) | set(regles)}
+
+        montants = {}
+        for ligne in prestations.values("activite", "famille").annotate(total=Sum("montant")):
+            montants.setdefault((ligne["activite"], ligne["famille"]), [ZERO, ZERO])[0] = ligne["total"] or ZERO
+        for ligne in (Ventilation.objects.filter(prestation__in=prestations)
+                      .values("prestation__activite", "prestation__famille").annotate(total=Sum("montant"))):
+            cle = (ligne["prestation__activite"], ligne["prestation__famille"])
+            montants.setdefault(cle, [ZERO, ZERO])[1] = ligne["total"] or ZERO
+
+        # Nom des familles concernées, pour pouvoir les lister et les ouvrir d'un clic
+        noms_familles = dict(Famille.objects.filter(
+            pk__in={idfamille for _idactivite, idfamille in montants}).values_list("pk", "nom"))
+
+        resultats = {}
+        for (idactivite, idfamille), (facture, regle) in montants.items():
+            detail = resultats.setdefault(idactivite, {
+                "facture": ZERO, "regle": ZERO, "du": ZERO, "avoir": ZERO,
+                "debiteurs": [], "crediteurs": []})
+            detail["facture"] += facture
+            detail["regle"] += regle
+            solde_famille = Arrondi(regle - facture)
+            if not solde_famille:
+                continue
+            famille = {
+                "idfamille": idfamille,
+                "nom": noms_familles.get(idfamille, "Famille %s" % idfamille),
+                "montant": abs(solde_famille),
+                "url": reverse("famille_prestations_liste", args=[idfamille]),
+            }
+            detail["debiteurs" if solde_famille < 0 else "crediteurs"].append(famille)
+
+        for detail in resultats.values():
+            for cle in ("facture", "regle", "du", "avoir"):
+                detail[cle] = Arrondi(detail[cle])
+            detail["solde"] = Arrondi(detail["regle"] - detail["facture"])
+            for cle, montants_cle in (("du", "debiteurs"), ("avoir", "crediteurs")):
+                # Les plus gros écarts en tête : ce sont ceux à traiter en premier
+                detail[montants_cle].sort(key=lambda f: (-f["montant"], f["nom"]))
+                detail[cle] = Arrondi(sum((f["montant"] for f in detail[montants_cle]), ZERO))
+            detail["nbre_debiteurs"] = len(detail["debiteurs"])
+            detail["nbre_crediteurs"] = len(detail["crediteurs"])
+        return resultats
 
     actives = {activite.pk: activite for activite in
                Activite.objects_all.filter(structure_id=structure_id, actif=True)}
@@ -338,29 +380,31 @@ def Get_soldes_activites(idcompte, date_situation=None):
                  Activite.objects_all.filter(structure_id=structure_id, actif=False)}
 
     lignes = []
-    for idactivite, (facture, regle) in Totaux(list(actives)).items():
-        if not facture and not regle:
+    for idactivite, detail in Totaux(list(actives)).items():
+        if not detail["facture"] and not detail["regle"]:
             continue
-        lignes.append({
-            "activite": actives[idactivite],
-            "nom": actives[idactivite].nom,
-            "facture": facture,
-            "regle": regle,
-            "solde": regle - facture,
-        })
-    # Les activités dont le solde s'écarte le plus en premier : ce sont celles à traiter
-    lignes.sort(key=lambda ligne: (-abs(ligne["solde"]), ligne["nom"]))
+        ligne = dict(detail)
+        ligne["activite"] = actives[idactivite]
+        ligne["nom"] = actives[idactivite].nom
+        lignes.append(ligne)
+    # D'abord les activités où il y a le plus à régulariser, dans un sens ou dans l'autre :
+    # trier sur le solde net ferait passer en dernier une activité à +40 / -40.
+    lignes.sort(key=lambda ligne: (-(ligne["du"] + ligne["avoir"]), ligne["nom"]))
 
     totaux_archivees = Totaux(list(archivees))
-    facture_arch = sum((f for f, _ in totaux_archivees.values()), ZERO)
-    regle_arch = sum((r for _, r in totaux_archivees.values()), ZERO)
+    facture_arch = Arrondi(sum((d["facture"] for d in totaux_archivees.values()), ZERO))
+    regle_arch = Arrondi(sum((d["regle"] for d in totaux_archivees.values()), ZERO))
+    du_arch = Arrondi(sum((d["du"] for d in totaux_archivees.values()), ZERO))
+    avoir_arch = Arrondi(sum((d["avoir"] for d in totaux_archivees.values()), ZERO))
     resume_archivees = None
-    if facture_arch - regle_arch:
+    if du_arch or avoir_arch:
         resume_archivees = {
-            "nbre": len([1 for f, r in totaux_archivees.values() if f - r]),
+            "nbre": len([1 for d in totaux_archivees.values() if d["du"] or d["avoir"]]),
             "facture": facture_arch,
             "regle": regle_arch,
-            "solde": regle_arch - facture_arch,
+            "solde": Arrondi(regle_arch - facture_arch),
+            "du": du_arch,
+            "avoir": avoir_arch,
         }
 
     return {"lignes": lignes, "archivees": resume_archivees}
