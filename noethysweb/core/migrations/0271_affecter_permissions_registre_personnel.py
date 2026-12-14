@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 #  Création et affectation des permissions du registre du personnel.
 #
-#  La migration 0265 ne fait qu'AlterModelOptions : elle déclare les permissions dans le
+#  La migration 0269 ne fait qu'AlterModelOptions : elle déclare les permissions dans le
 #  modèle, mais ne crée pas les lignes en base (cf. 0259, 0261 et 0263). On les crée ici.
 #
 #  Le registre lui-même est donné à tous les utilisateurs actifs : chaque directeur de camp
@@ -61,7 +61,7 @@ def retirer(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0266_registre_personnel_donnees_defaut"),
+        ("core", "0270_registre_personnel_donnees_defaut"),
     ]
 
     operations = [

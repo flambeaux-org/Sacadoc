@@ -90,8 +90,8 @@
                     <div class="card-body">
                         {% if not urssaf.bareme %}
                             <p class="text-red">
-                                Aucun barème URSSAF n'est enregistré.
-                                <a href="{% url 'baremes_urssaf_ajouter' %}">Créer un barème</a> pour activer le calcul.
+                                {% if urssaf.annee %}Aucun barème URSSAF n'est enregistré pour l'année {{ urssaf.annee }} ou une année antérieure.{% else %}Aucun barème URSSAF n'est enregistré.{% endif %}
+                                {% if user.is_staff %}<a href="{% url 'baremes_urssaf_ajouter' %}">Créer un barème</a> pour activer le calcul.{% else %}Demandez à un administrateur d'en créer un pour activer le calcul.{% endif %}
                             </p>
                         {% else %}
                             <p class="text-muted">

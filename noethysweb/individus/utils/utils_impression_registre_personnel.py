@@ -7,6 +7,7 @@ import logging
 logger = logging.getLogger(__name__)
 logging.getLogger("PIL").setLevel(logging.WARNING)
 
+from xml.sax.saxutils import escape
 from reportlab.platypus import Paragraph, Table, TableStyle, Spacer
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.pagesizes import A4, landscape
@@ -49,6 +50,11 @@ COLONNES_SEJOUR = [
     ("qualification_complementaire", "Compl.", 45),
     ("declare", "Déc.", 25),
 ]
+
+
+def _p(texte, style):
+    """ Paragraphe de texte brut : un « < » saisi ne doit pas être lu comme une balise """
+    return Paragraph(escape(str(texte)), style)
 
 
 def _date(valeur):
@@ -105,11 +111,11 @@ class Impression(utils_impression.Impression):
 
         self.Insert_header(titre="Registre du personnel", espace_apres=10)
 
-        self.story.append(Paragraph("Intitulé du séjour : <b>%s</b>" % (registre.intitule or registre.activite.nom), style_info))
+        self.story.append(Paragraph("Intitulé du séjour : <b>%s</b>" % escape(registre.intitule or registre.activite.nom or ""), style_info))
         if registre.dates:
-            self.story.append(Paragraph("Dates : <b>%s</b>" % registre.dates, style_info))
+            self.story.append(Paragraph("Dates : <b>%s</b>" % escape(registre.dates), style_info))
         if registre.num_declaration:
-            self.story.append(Paragraph("N° de déclaration Jeunesse et Sports : <b>%s</b>" % registre.num_declaration, style_info))
+            self.story.append(Paragraph("N° de déclaration Jeunesse et Sports : <b>%s</b>" % escape(registre.num_declaration), style_info))
         self.story.append(Spacer(0, 8))
 
         valeurs_lignes = [Get_valeurs(ligne) for ligne in lignes]
@@ -118,7 +124,7 @@ class Impression(utils_impression.Impression):
             self.story.append(Paragraph(titre_bloc, style_titre))
             data = [[Paragraph(label, style_entete) for _code, label, _largeur in colonnes]]
             for valeurs in valeurs_lignes:
-                data.append([Paragraph(valeurs.get(code, ""), style_cellule) for code, _label, _largeur in colonnes])
+                data.append([_p(valeurs.get(code, ""), style_cellule) for code, _label, _largeur in colonnes])
             if not valeurs_lignes:
                 data.append([Paragraph("Aucune personne enregistrée.", style_cellule)] + [""] * (len(colonnes) - 1))
 
@@ -137,7 +143,7 @@ class Impression(utils_impression.Impression):
             self.story.append(Paragraph("Synthèse des effectifs", style_titre))
             data = [[Paragraph("Indicateur", style_entete), Paragraph("Effectif", style_entete)]]
             for libelle, valeur in synthese:
-                data.append([Paragraph(libelle, style_cellule), Paragraph(str(valeur), style_cellule)])
+                data.append([_p(libelle, style_cellule), _p(valeur, style_cellule)])
             tableau = Table(data, [220, 60])
             tableau.setStyle(TableStyle([
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -152,15 +158,15 @@ class Impression(utils_impression.Impression):
             self.story.append(Paragraph(
                 "%s — SMIC horaire %s €, total des taux %s %%. Toute semaine entamée est due ; pour chaque fonction "
                 "disposant des deux forfaits, le moins coûteux est retenu." % (
-                    urssaf["bareme"], urssaf["bareme"].smic_horaire, urssaf["bareme"].taux_total.normalize()),
+                    escape(str(urssaf["bareme"])), urssaf["bareme"].smic_horaire, urssaf["bareme"].taux_total.normalize()),
                 style_info))
             entetes = ["Fonction", "Nombre", "Jours", "Semaines", "Forfait", "Assiette", "Cotisation"]
             data = [[Paragraph(libelle, style_entete) for libelle in entetes]]
             for detail in urssaf["fonctions"]:
-                data.append([Paragraph(str(valeur), style_cellule) for valeur in (
+                data.append([_p(valeur, style_cellule) for valeur in (
                     detail["fonction"].nom, detail["nombre"], detail["nbre_jours"], detail["nbre_semaines"],
                     detail["base"], "%.2f €" % detail["assiette"], "%.2f €" % detail["cotisation"])])
-            data.append([Paragraph(str(valeur), style_entete) for valeur in (
+            data.append([_p(valeur, style_entete) for valeur in (
                 "Total (%d personne(s))" % urssaf["nbre_calcules"], "", "", "", "",
                 "%.2f €" % urssaf["total_assiette"], "%.2f €" % urssaf["total"])])
             tableau = Table(data, [110, 45, 40, 50, 50, 60, 60])
@@ -174,4 +180,4 @@ class Impression(utils_impression.Impression):
             if urssaf["exclusions"]:
                 self.story.append(Spacer(0, 4))
                 exclues = ", ".join("%s (%s)" % (item["ligne"], item["motif"]) for item in urssaf["exclusions"])
-                self.story.append(Paragraph("Personnes non prises en compte : %s" % exclues, style_cellule))
+                self.story.append(_p("Personnes non prises en compte : %s" % exclues, style_cellule))

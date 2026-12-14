@@ -6,15 +6,15 @@
 import logging
 logger = logging.getLogger(__name__)
 
-from django.db.models import Q
-from django.http import JsonResponse
+from django.db.models import Max, Prefetch, Q
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.conf import settings
 from django.views.generic import TemplateView, View
 
 from core.data import data_civilites
-from core.models import (Activite, Individu, Rattachement, RegistrePersonnel, RegistrePersonnelLigne,
+from core.models import (Activite, Individu, Inscription, Rattachement, RegistrePersonnel, RegistrePersonnelLigne,
                          RegistrePersonnelQualification)
 from core.views import crud
 from core.views.base import CustomView
@@ -23,12 +23,14 @@ from individus.forms.registre_personnel import FormulaireLigne, FormulaireRecher
 from individus.utils import utils_urssaf
 
 
-# Correspondance entre la situation familiale d'une fiche individuelle et les abrégés du registre
-SITUATIONS_FAMILLE = {1: "Célib.", 2: "Mar.", 3: "Div.", 4: "Veuf", 5: "Concub.", 6: "Célib.", 7: "Pacsé", 8: "Concub."}
-
-
 def Activites_autorisees(user):
     return Activite.objects.filter(structure__in=user.structures.all()).order_by("-date_debut", "nom")
+
+
+def Individus_autorises(user):
+    """ Membres des familles ayant au moins une inscription dans une structure de l'utilisateur """
+    familles = Inscription.objects.filter(activite__structure__in=user.structures.all()).values("famille_id")
+    return Individu.objects.filter(pk__in=Rattachement.objects.filter(famille_id__in=familles).values("individu_id"))
 
 
 def Donnees_depuis_individu(individu):
@@ -54,7 +56,6 @@ def Donnees_depuis_individu(individu):
         # La fiche stocke un code postal de naissance : le registre n'attend que le département
         "departement_naissance": (individu.cp_naiss or "")[:2],
         "lieu_naissance": individu.ville_naiss or "",
-        "situation_famille": SITUATIONS_FAMILLE.get(individu.situation_familiale, ""),
         "profession": individu.profession or "",
         "adresse": individu.rue_resid or "",
         "code_postal": individu.cp_resid or "",
@@ -107,7 +108,9 @@ def Get_urssaf(registre, lignes):
     activite = registre.activite
     annee = (activite.date_debut or activite.date_fin).year if (activite.date_debut or activite.date_fin) else None
     bareme = utils_urssaf.Get_bareme(structure=activite.structure, annee=annee)
-    return utils_urssaf.Calculer(lignes, bareme)
+    resultat = utils_urssaf.Calculer(lignes, bareme)
+    resultat["annee"] = annee
+    return resultat
 
 
 class Page(crud.Page):
@@ -269,27 +272,34 @@ class Ajouter(SaisieLigne, crud.Ajouter):
     description_saisie = ("Complétez la fiche de la personne puis cliquez sur Enregistrer. Les champs peuvent avoir été "
                           "pré-remplis depuis une fiche individuelle : vérifiez-les et corrigez-les si nécessaire.")
 
+    def Get_individu(self):
+        """ Fiche d'origine passée en ?individu=, limitée aux familles des structures de l'utilisateur """
+        idindividu = self.request.GET.get("individu")
+        if not idindividu:
+            return None
+        if not idindividu.isdigit():
+            raise Http404("Individu inconnu")
+        return get_object_or_404(Individus_autorises(self.request.user), pk=int(idindividu))
+
     def get_initial(self):
         initial = super(Ajouter, self).get_initial()
         registre = self.Get_registre()
-        # Numérotation continue des lignes du registre
-        initial["ordre"] = registre.lignes.count() + 1 if registre else 1
+        # Numérotation continue des lignes du registre, sans doublon après une suppression
+        initial["ordre"] = (registre.lignes.aggregate(Max("ordre"))["ordre__max"] or 0) + 1 if registre else 1
         if registre:
             initial["date_arrivee"] = registre.activite.date_debut
             initial["date_depart"] = registre.activite.date_fin
 
-        idindividu = self.request.GET.get("individu")
-        if idindividu:
-            individu = Individu.objects.filter(pk=idindividu).first()
-            if individu:
-                initial.update(Donnees_depuis_individu(individu))
+        individu = self.Get_individu()
+        if individu:
+            initial.update(Donnees_depuis_individu(individu))
         return initial
 
     def form_valid(self, form):
         # L'individu d'origine n'est pas un champ du formulaire : on le repose ici
-        idindividu = self.request.GET.get("individu")
-        if idindividu:
-            form.instance.individu_id = int(idindividu)
+        individu = self.Get_individu()
+        if individu:
+            form.instance.individu = individu
         return super(Ajouter, self).form_valid(form)
 
 
@@ -329,14 +339,14 @@ class Rechercher(Page, TemplateView):
         context["recherche"] = recherche
         context["resultats"] = []
         if len(recherche) >= 2:
-            # Seuls les individus rattachés à une famille sont proposés
-            idindividus = Rattachement.objects.values_list("individu_id", flat=True)
-            individus = (Individu.objects
+            # Seuls les membres des familles des structures de l'utilisateur sont proposés
+            individus = (Individus_autorises(self.request.user)
                          .filter(Q(nom__icontains=recherche) | Q(prenom__icontains=recherche))
-                         .filter(pk__in=idindividus).order_by("nom", "prenom")[:50])
+                         .prefetch_related(Prefetch("rattachement_set", queryset=Rattachement.objects.select_related("famille")))
+                         .order_by("nom", "prenom")[:50])
             context["resultats"] = [{
                 "individu": individu,
-                "familles": ", ".join(sorted({r.famille.nom for r in Rattachement.objects.select_related("famille").filter(individu=individu)})),
+                "familles": ", ".join(sorted({r.famille.nom for r in individu.rattachement_set.all() if r.famille})),
                 "url_ajouter": "%s?individu=%s" % (reverse("registre_personnel_ajouter", kwargs={"categorie": idactivite}), individu.pk),
             } for individu in individus]
         return context

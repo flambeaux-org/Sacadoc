@@ -16,14 +16,14 @@ from core.models import (BaremeUrssaf, RegistrePersonnel, RegistrePersonnelFonct
                          RegistrePersonnelQualification, Utilisateur)
 from individus.utils import utils_urssaf
 from individus.views.registre_personnel import Donnees_depuis_individu, Get_synthese
-from tests.unit.factories import (ActiviteFactory, IndividuFactory, OrganisateurFactory, RattachementFactory,
-                                  UtilisateurFactory)
+from tests.unit.factories import (ActiviteFactory, IndividuFactory, InscriptionFactory, OrganisateurFactory,
+                                  RattachementFactory, UtilisateurFactory)
 
 
 @pytest.fixture
 def listes_par_defaut(db):
     """Les tests tournent avec --nomigrations : on rejoue le peuplement de la migration."""
-    migration = importlib.import_module("core.migrations.0266_registre_personnel_donnees_defaut")
+    migration = importlib.import_module("core.migrations.0270_registre_personnel_donnees_defaut")
     migration.creer(django_apps, None)
     return migration
 
@@ -49,6 +49,14 @@ def navigateur(client, utilisateur):
 
 def url_liste(activite):
     return reverse("registre_personnel", kwargs={"categorie": activite.pk})
+
+
+def membre_d_une_famille_inscrite(activite, **kwargs):
+    """Individu rattaché à une famille qui a une inscription dans la structure de l'activité"""
+    individu = IndividuFactory(**kwargs)
+    rattachement = RattachementFactory(individu=individu)
+    InscriptionFactory(famille=rattachement.famille, activite=activite)
+    return individu
 
 
 # --- Création du registre --------------------------------------------------------------
@@ -120,7 +128,8 @@ def test_les_donnees_sont_reprises_de_la_fiche_individuelle():
     assert donnees["sexe"] == "F"
     assert donnees["departement_naissance"] == "67"
     assert donnees["lieu_naissance"] == "Strasbourg"
-    assert donnees["situation_famille"] == "Mar."
+    # La situation familiale de la fiche est celle des parents : elle n'est pas reprise
+    assert "situation_famille" not in donnees
     assert donnees["num_secu"] == "2 90 01 67 482 260 26"
 
 
@@ -135,7 +144,7 @@ def test_sans_nom_de_jeune_fille_le_nom_marital_reste_vide():
 
 @pytest.mark.django_db
 def test_le_formulaire_d_ajout_est_prerempli_depuis_un_individu(navigateur, activite):
-    individu = IndividuFactory(nom="LUTZ", prenom="Mathilde", civilite=3)
+    individu = membre_d_une_famille_inscrite(activite, nom="LUTZ", prenom="Mathilde", civilite=3)
     navigateur.get(url_liste(activite))
 
     url = reverse("registre_personnel_ajouter", kwargs={"categorie": activite.pk})
@@ -151,7 +160,7 @@ def test_le_formulaire_d_ajout_est_prerempli_depuis_un_individu(navigateur, acti
 
 @pytest.mark.django_db
 def test_l_ajout_memorise_l_individu_d_origine(navigateur, activite):
-    individu = IndividuFactory(nom="KUHN", prenom="Isaac")
+    individu = membre_d_une_famille_inscrite(activite, nom="KUHN", prenom="Isaac")
     navigateur.get(url_liste(activite))
     url = reverse("registre_personnel_ajouter", kwargs={"categorie": activite.pk})
 
@@ -180,9 +189,10 @@ def test_une_ligne_peut_etre_saisie_entierement_a_la_main(navigateur, activite):
 
 @pytest.mark.django_db
 def test_la_recherche_ne_propose_que_les_individus_rattaches_a_une_famille(navigateur, activite):
-    rattache = IndividuFactory(nom="ZIMMERLIN", prenom="Madeline")
-    RattachementFactory(individu=rattache)
+    rattache = membre_d_une_famille_inscrite(activite, nom="ZIMMERLIN", prenom="Madeline")
     IndividuFactory(nom="ZIMMERLIN", prenom="Detache")
+    # Famille inscrite uniquement dans une autre structure : invisible
+    membre_d_une_famille_inscrite(ActiviteFactory(), nom="ZIMMERLIN", prenom="Ailleurs")
 
     reponse = navigateur.get(reverse("registre_personnel_rechercher", kwargs={"categorie": activite.pk}),
                              {"recherche": "ZIMMERLIN"})
@@ -478,3 +488,69 @@ def test_le_pdf_est_genere(navigateur, activite):
 
     assert reponse.status_code == 302
     assert reponse["Location"].endswith(".pdf")
+
+
+# --- Cloisonnement et entrées invalides ---------------------------------------------------
+
+@pytest.mark.django_db
+def test_un_individu_d_une_autre_structure_ne_peut_pas_etre_rapatrie(navigateur, activite):
+    etranger = membre_d_une_famille_inscrite(ActiviteFactory(), nom="SECRET", secu="1 23 45")
+    navigateur.get(url_liste(activite))
+    url = reverse("registre_personnel_ajouter", kwargs={"categorie": activite.pk})
+
+    assert navigateur.get("%s?individu=%s" % (url, etranger.pk)).status_code == 404
+    reponse = navigateur.post("%s?individu=%s" % (url, etranger.pk), {"nom": "SECRET", "ordre": 1})
+    assert reponse.status_code == 404
+    assert not RegistrePersonnelLigne.objects.exists()
+
+
+@pytest.mark.parametrize("valeur", ["abc", "999999"])
+@pytest.mark.django_db
+def test_un_individu_invalide_renvoie_404(navigateur, activite, valeur):
+    navigateur.get(url_liste(activite))
+    url = reverse("registre_personnel_ajouter", kwargs={"categorie": activite.pk})
+
+    assert navigateur.get("%s?individu=%s" % (url, valeur)).status_code == 404
+    assert navigateur.post("%s?individu=%s" % (url, valeur), {"nom": "X", "ordre": 1}).status_code == 404
+
+
+@pytest.mark.django_db
+def test_le_numero_d_ordre_suit_le_plus_grand_apres_une_suppression(navigateur, activite):
+    navigateur.get(url_liste(activite))
+    registre = RegistrePersonnel.objects.get(activite=activite)
+    RegistrePersonnelLigne.objects.create(registre=registre, nom="A", ordre=1)
+    RegistrePersonnelLigne.objects.create(registre=registre, nom="C", ordre=3)
+
+    reponse = navigateur.get(reverse("registre_personnel_ajouter", kwargs={"categorie": activite.pk}))
+
+    assert reponse.context["form"].initial["ordre"] == 4
+
+
+@pytest.mark.django_db
+def test_le_pdf_supporte_les_caracteres_de_balisage(navigateur, activite):
+    cache.delete("organisateur")
+    OrganisateurFactory(pk=1)
+    activite.nom = "Camp <été> & co"
+    activite.save()
+    navigateur.get(url_liste(activite))
+    RegistrePersonnelLigne.objects.create(registre=RegistrePersonnel.objects.get(activite=activite),
+                                          nom="a <b", prenom="<i>", adresse="1 < 2 & 3", ordre=1)
+
+    reponse = navigateur.get(reverse("registre_personnel_pdf", kwargs={"categorie": activite.pk}))
+
+    assert reponse.status_code == 302
+    assert reponse["Location"].endswith(".pdf")
+
+
+@pytest.mark.django_db
+def test_sans_bareme_pour_l_annee_le_message_le_precise(client, activite):
+    BaremeUrssaf.objects.create(annee=2030, smic_horaire=decimal.Decimal("12"))
+    client.force_login(utilisateur_non_staff(activite, ["registre_personnel"]))
+
+    reponse = client.get(url_liste(activite))
+    contenu = reponse.content.decode()
+
+    assert reponse.context["urssaf"]["bareme"] is None
+    assert "2026 ou une année antérieure" in contenu
+    # Le lien de création mène à une page réservée au staff : il n'est pas proposé
+    assert reverse("baremes_urssaf_ajouter") not in contenu
