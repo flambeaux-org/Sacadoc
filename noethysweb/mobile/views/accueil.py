@@ -17,5 +17,6 @@ class View(PageMobile, TemplateView):
         context = super(View, self).get_context_data(**kwargs)
         context["url_retour"] = None
         # Le compteur met le travail en attente sous les yeux, sans avoir à ouvrir l'écran
-        context["nbre_sans_justificatif"] = self.Operations_sans_justificatif().count()
+        if self.request.user.has_perm("core.mobile_justificatifs"):
+            context["nbre_sans_justificatif"] = self.Operations_sans_justificatif().count()
         return context

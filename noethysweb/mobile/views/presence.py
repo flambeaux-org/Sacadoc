@@ -54,6 +54,8 @@ class Liste(PageMobile, TemplateView):
         registre = self.Get_registre()
         context["registres"] = self.Registres_accessibles()
         context["registre"] = registre
+        # Le pointage est enregistré par l'écran du bureau, qui exige sa propre permission
+        context["peut_pointer"] = self.request.user.has_perm("core.registre_presence")
         if not registre:
             context["dates"] = []
             context["individus"] = []

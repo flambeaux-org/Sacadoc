@@ -13,11 +13,15 @@
         if (!fichiers.length) { return; }
         zone.before('<p class="m-aide" id="compteur_photos"></p>');
         $("#compteur_photos").text(fichiers.length + " photo" + (fichiers.length > 1 ? "s" : "") + " sélectionnée" + (fichiers.length > 1 ? "s" : ""));
+        // data: et non blob: : la politique CSP du site (img-src) n'autorise que data:
         for (var i = 0; i < fichiers.length && i < 30; i++) {
-            var url = URL.createObjectURL(fichiers[i]);
-            zone.append('<div class="col-4" style="padding:4px;">'
-                + '<img src="' + url + '" style="width:100%;height:92px;object-fit:cover;border-radius:8px;">'
-                + '</div>');
+            var lecteur = new FileReader();
+            lecteur.onload = function(e) {
+                zone.append('<div class="col-4" style="padding:4px;">'
+                    + '<img src="' + e.target.result + '" style="width:100%;height:92px;object-fit:cover;border-radius:8px;">'
+                    + '</div>');
+            };
+            lecteur.readAsDataURL(fichiers[i]);
         }
     });
 </script>

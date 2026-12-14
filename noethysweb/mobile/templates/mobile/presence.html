@@ -34,6 +34,14 @@
         {% endif %}
     </fieldset>
 
+    {% if date and individus and not peut_pointer %}
+        <div class="alert alert-warning" id="alerte_pointage">
+            <i class="fa fa-lock margin-r-5"></i>
+            <b>Consultation seule.</b> Pour pointer, il faut aussi la permission
+            « Remplir et exporter un registre de présence ». Demandez-la à un administrateur.
+        </div>
+    {% endif %}
+
     {% if date and individus %}
         {% csrf_token %}
         <p class="m-aide">
@@ -46,7 +54,7 @@
                 <label class="m-tuile m-pointage {% if ligne.present %}m-present{% endif %}"
                        id="ligne_{{ ligne.individu.pk }}">
                     <input type="checkbox" class="pointage" data-individu="{{ ligne.individu.pk }}"
-                           {% if ligne.present %}checked{% endif %} style="display:none;">
+                           {% if ligne.present %}checked{% endif %} {% if not peut_pointer %}disabled{% endif %} style="display:none;">
                     <i class="fa {% if ligne.present %}fa-check-circle{% else %}fa-circle-o{% endif %} m-icone"></i>
                     <span class="flex-grow-1">
                         <span class="m-titre">{{ ligne.individu.nom|upper }} {{ ligne.individu.prenom }}</span>
@@ -64,7 +72,7 @@
 
     <div class="m-actions">
         <a class="btn btn-secondary" href="{% url 'mobile_accueil' %}">Terminé</a>
-        {% if date and individus %}
+        {% if date and individus and peut_pointer %}
             <button type="button" id="tout_pointer" class="btn btn-m-valider">Tout présent</button>
         {% endif %}
     </div>

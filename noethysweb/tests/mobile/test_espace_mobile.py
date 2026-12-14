@@ -18,8 +18,8 @@ from tests.comptabilite.test_verification_compta import ComptaFictiveMixin
 D = decimal.Decimal
 
 
-PERMISSIONS_MOBILE = ["mobile_accueil", "mobile_justificatifs", "mobile_operation",
-                      "mobile_article", "mobile_album", "mobile_individus", "mobile_presence"]
+PERMISSIONS_MOBILE = ["mobile_accueil", "mobile_justificatifs", "mobile_operation_ajouter",
+                      "mobile_article_ajouter", "mobile_album_ajouter", "mobile_individus", "mobile_presence"]
 
 
 def photo_factice(nom="ticket.jpg"):
@@ -724,3 +724,106 @@ class TestPermissionDeLEcranIndividus(TerrainMixin, TestCase):
         reponse = self.client.get(reverse("mobile_individus"))
 
         self.assertEqual(reponse.status_code, 403)
+
+
+class TestPermissionsAlignees(TestCase):
+    """
+    Comme au bureau : une permission par écran, dont le code est celui de l'entrée de menu
+    et le menu_code de la vue. Sans ça, l'écran des droits accorde une permission que la
+    vue ne regarde pas.
+    """
+
+    def test_chaque_vue_mobile_controle_une_permission_declaree(self):
+        from core.models import Utilisateur
+        from mobile.views import accueil, album, article, individus, justificatifs, operation, presence
+        declarees = {code for code, _label in Utilisateur._meta.permissions}
+        vues = [accueil.View, album.Ajouter, article.Ajouter, individus.Liste, individus.Fiche,
+                individus.Documents, justificatifs.View, operation.Ajouter, presence.Liste]
+
+        for vue in vues:
+            self.assertIn(vue.menu_code, declarees, vue.__module__)
+
+    def test_la_migration_accorde_les_permissions_declarees(self):
+        import importlib
+        from core.models import Utilisateur
+        declarees = {code for code, _label in Utilisateur._meta.permissions}
+        for nom in ("0270_affecter_permissions_mobile", "0272_affecter_permissions_mobile_terrain"):
+            migration = importlib.import_module("core.migrations.%s" % nom)
+            for ligne in migration.PERMISSIONS:
+                self.assertIn(ligne[0], declarees, nom)
+
+
+class TestAccesMobile(TerrainMixin, TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        from core.models import Registre
+        cls.creer_compta()
+        cls.creer_utilisateurs()
+        cls.creer_terrain()
+        cls.registre = Registre.objects.create(
+            nom="Camp juillet", activite=cls.activite, structure=cls.structure, type_date="ACT")
+
+    def accorder(self, *codes):
+        from django.contrib.auth.models import Permission
+        from django.contrib.contenttypes.models import ContentType
+        from core.models import Utilisateur
+        ct = ContentType.objects.get_for_model(Utilisateur)
+        for codename in codes:
+            permission, _ = Permission.objects.get_or_create(
+                codename=codename, content_type=ct, defaults={"name": codename})
+            self.intrus.user_permissions.add(permission)
+
+    def test_un_visiteur_non_connecte_sur_la_saisie_est_renvoye_vers_la_connexion(self):
+        """ Le compte était cherché avant le contrôle de connexion : erreur 500 """
+        reponse = self.client.get(reverse("mobile_operation_ajouter", kwargs={"type": "debit"}))
+
+        self.assertEqual(reponse.status_code, 302)
+
+    def test_un_type_d_operation_inconnu_est_refuse(self):
+        accorder_permissions_mobile(self.comptable)
+        self.client.force_login(self.comptable)
+
+        for type_operation in ("remb", "debit_avance", "nimporte"):
+            reponse = self.client.get(reverse("mobile_operation_ajouter", kwargs={"type": type_operation}))
+            self.assertEqual(reponse.status_code, 404, type_operation)
+
+    def test_l_accueil_ne_montre_que_les_ecrans_autorises(self):
+        self.accorder("mobile_accueil", "mobile_presence")
+        self.client.force_login(self.intrus)
+
+        reponse = self.client.get(reverse("mobile_accueil"))
+
+        self.assertContains(reponse, reverse("mobile_presence"))
+        for nom, kwargs in [("mobile_justificatifs", {}), ("mobile_individus", {}),
+                            ("mobile_operation_ajouter", {"type": "debit"}),
+                            ("mobile_album_ajouter", {}), ("mobile_article_ajouter", {})]:
+            self.assertNotContains(reponse, 'href="%s"' % reverse(nom, kwargs=kwargs))
+        self.assertNotContains(reponse, "Comptabilité")
+        self.assertNotContains(reponse, "Pour les familles")
+
+    def test_l_onglet_mobile_est_masque_sans_permission_mobile(self):
+        from core.views.menu import GetMenuPrincipal
+        codes = [rubrique.code for rubrique in GetMenuPrincipal(user=self.intrus).GetChildren()]
+
+        self.assertNotIn("mobile_toc", codes)
+
+    def test_presence_sans_la_permission_du_bureau_reste_en_lecture(self):
+        """ Le pointage passe par l'écran du bureau : sans sa permission, on prévient """
+        self.accorder("mobile_accueil", "mobile_presence")
+        self.client.force_login(self.intrus)
+
+        reponse = self.client.get(reverse("mobile_presence"), {"date": "01/07/2026"})
+
+        self.assertContains(reponse, "alerte_pointage")
+        self.assertContains(reponse, "disabled")
+        self.assertNotContains(reponse, 'id="tout_pointer"')
+
+    def test_presence_avec_la_permission_du_bureau_sans_alerte(self):
+        self.accorder("mobile_accueil", "mobile_presence", "registre_presence")
+        self.client.force_login(self.intrus)
+
+        reponse = self.client.get(reverse("mobile_presence"), {"date": "01/07/2026"})
+
+        self.assertNotContains(reponse, "alerte_pointage")
+        self.assertContains(reponse, 'id="tout_pointer"')

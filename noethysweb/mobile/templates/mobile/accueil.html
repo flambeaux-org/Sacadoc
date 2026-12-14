@@ -5,7 +5,8 @@
 
 {% block contenu %}
 
-    {% if nbre_sans_justificatif %}
+    {# Chaque tuile suit la permission de son écran, comme les entrées du menu du bureau #}
+    {% if perms.core.mobile_justificatifs and nbre_sans_justificatif %}
         <a class="m-vedette" href="{% url 'mobile_justificatifs' %}">
             <i class="fa fa-camera"></i>
             <span>
@@ -16,23 +17,31 @@
         </a>
     {% endif %}
 
-    <p class="m-groupe">Sur le terrain</p>
+    {% if perms.core.mobile_presence or perms.core.mobile_individus %}
+        <p class="m-groupe">Sur le terrain</p>
+    {% endif %}
 
-    <a class="m-tuile" href="{% url 'mobile_presence' %}">
-        <i class="fa fa-check-square-o m-icone"></i>
-        <span class="flex-grow-1"><span class="m-titre">Pointer les présences</span></span>
-        <i class="fa fa-angle-right m-chevron"></i>
-    </a>
+    {% if perms.core.mobile_presence %}
+        <a class="m-tuile" href="{% url 'mobile_presence' %}">
+            <i class="fa fa-check-square-o m-icone"></i>
+            <span class="flex-grow-1"><span class="m-titre">Pointer les présences</span></span>
+            <i class="fa fa-angle-right m-chevron"></i>
+        </a>
+    {% endif %}
 
-    <a class="m-tuile" href="{% url 'mobile_individus' %}">
-        <i class="fa fa-id-card-o m-icone"></i>
-        <span class="flex-grow-1"><span class="m-titre">Fiches et infos médicales</span></span>
-        <i class="fa fa-angle-right m-chevron"></i>
-    </a>
+    {% if perms.core.mobile_individus %}
+        <a class="m-tuile" href="{% url 'mobile_individus' %}">
+            <i class="fa fa-id-card-o m-icone"></i>
+            <span class="flex-grow-1"><span class="m-titre">Fiches et infos médicales</span></span>
+            <i class="fa fa-angle-right m-chevron"></i>
+        </a>
+    {% endif %}
 
-    <p class="m-groupe">Comptabilité</p>
+    {% if perms.core.mobile_justificatifs and not nbre_sans_justificatif or perms.core.mobile_operation_ajouter %}
+        <p class="m-groupe">Comptabilité</p>
+    {% endif %}
 
-    {% if not nbre_sans_justificatif %}
+    {% if perms.core.mobile_justificatifs and not nbre_sans_justificatif %}
         <a class="m-tuile" href="{% url 'mobile_justificatifs' %}">
             <i class="fa fa-camera m-icone"></i>
             <span class="flex-grow-1"><span class="m-titre">Photographier des justificatifs</span></span>
@@ -40,31 +49,39 @@
         </a>
     {% endif %}
 
-    <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='debit' %}">
-        <i class="fa fa-arrow-circle-down m-icone"></i>
-        <span class="flex-grow-1"><span class="m-titre">Saisir une dépense</span></span>
-        <i class="fa fa-angle-right m-chevron"></i>
-    </a>
+    {% if perms.core.mobile_operation_ajouter %}
+        <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='debit' %}">
+            <i class="fa fa-arrow-circle-down m-icone"></i>
+            <span class="flex-grow-1"><span class="m-titre">Saisir une dépense</span></span>
+            <i class="fa fa-angle-right m-chevron"></i>
+        </a>
 
-    <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='credit' %}">
-        <i class="fa fa-arrow-circle-up m-icone"></i>
-        <span class="flex-grow-1"><span class="m-titre">Saisir une recette</span></span>
-        <i class="fa fa-angle-right m-chevron"></i>
-    </a>
+        <a class="m-tuile" href="{% url 'mobile_operation_ajouter' type='credit' %}">
+            <i class="fa fa-arrow-circle-up m-icone"></i>
+            <span class="flex-grow-1"><span class="m-titre">Saisir une recette</span></span>
+            <i class="fa fa-angle-right m-chevron"></i>
+        </a>
+    {% endif %}
 
-    <p class="m-groupe">Pour les familles</p>
+    {% if perms.core.mobile_album_ajouter or perms.core.mobile_article_ajouter %}
+        <p class="m-groupe">Pour les familles</p>
+    {% endif %}
 
-    <a class="m-tuile" href="{% url 'mobile_album_ajouter' %}">
-        <i class="fa fa-picture-o m-icone"></i>
-        <span class="flex-grow-1"><span class="m-titre">Créer un album photos</span></span>
-        <i class="fa fa-angle-right m-chevron"></i>
-    </a>
+    {% if perms.core.mobile_album_ajouter %}
+        <a class="m-tuile" href="{% url 'mobile_album_ajouter' %}">
+            <i class="fa fa-picture-o m-icone"></i>
+            <span class="flex-grow-1"><span class="m-titre">Créer un album photos</span></span>
+            <i class="fa fa-angle-right m-chevron"></i>
+        </a>
+    {% endif %}
 
-    <a class="m-tuile" href="{% url 'mobile_article_ajouter' %}">
-        <i class="fa fa-newspaper-o m-icone"></i>
-        <span class="flex-grow-1"><span class="m-titre">Écrire un article</span></span>
-        <i class="fa fa-angle-right m-chevron"></i>
-    </a>
+    {% if perms.core.mobile_article_ajouter %}
+        <a class="m-tuile" href="{% url 'mobile_article_ajouter' %}">
+            <i class="fa fa-newspaper-o m-icone"></i>
+            <span class="flex-grow-1"><span class="m-titre">Écrire un article</span></span>
+            <i class="fa fa-angle-right m-chevron"></i>
+        </a>
+    {% endif %}
 
     <p class="m-aide text-center" style="margin-top:1.5rem;">
         {{ user.get_full_name|default:user.username }}

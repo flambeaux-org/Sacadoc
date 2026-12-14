@@ -26,7 +26,7 @@ class Ajouter(PageMobile, AjouterBureau):
     d'importation que l'écran « Consulter un album » — on hérite ainsi de la lecture des
     dates EXIF et des contrôles de format déjà en place.
     """
-    menu_code = "mobile_album"
+    menu_code = "mobile_album_ajouter"
     form_class = Formulaire
     template_name = "mobile/album.html"
     titre_mobile = "Nouvel album photos"

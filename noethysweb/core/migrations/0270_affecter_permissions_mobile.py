@@ -15,9 +15,9 @@ from django.db.models import Q
 PERMISSIONS = [
     ("mobile_accueil", "Mobile | Ouvrir l'espace mobile", None),
     ("mobile_justificatifs", "Mobile | Photographier des justificatifs", "operations_tresorerie_liste"),
-    ("mobile_operation", "Mobile | Saisir une opération", "operations_tresorerie_liste"),
-    ("mobile_article", "Mobile | Écrire un article", "articles_liste"),
-    ("mobile_album", "Mobile | Publier des photos", "albums_liste"),
+    ("mobile_operation_ajouter", "Mobile | Saisir une dépense ou une recette", "operations_tresorerie_liste"),
+    ("mobile_article_ajouter", "Mobile | Écrire un article", "articles_liste"),
+    ("mobile_album_ajouter", "Mobile | Publier des photos", "albums_liste"),
 ]
 
 

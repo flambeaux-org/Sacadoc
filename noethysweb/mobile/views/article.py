@@ -18,7 +18,7 @@ class Ajouter(PageMobile, AjouterBureau):
     confirmation : seuls le gabarit, la disposition du formulaire et la destination
     après validation changent.
     """
-    menu_code = "mobile_article"
+    menu_code = "mobile_article_ajouter"
     form_class = Formulaire
     template_name = "mobile/formulaire.html"
     titre_mobile = "Nouvel article"

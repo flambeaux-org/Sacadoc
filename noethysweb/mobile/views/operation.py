@@ -4,6 +4,7 @@
 #  Distribué sous licence GNU GPL.
 
 from django.contrib import messages
+from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
 
@@ -23,14 +24,18 @@ class Ajouter(PageMobile, AjouterBureau):
     attribué sous transaction, déductions soldées. Seuls le gabarit, la disposition du
     formulaire et le choix du compte changent ici.
     """
-    menu_code = "mobile_operation"
+    menu_code = "mobile_operation_ajouter"
     form_class = Formulaire
     template_name = "mobile/operation.html"
 
     def dispatch(self, request, *args, **kwargs):
         self.type = kwargs.get("type", "debit")
-        # La vue du bureau lit le compte dans self.kwargs["categorie"]
-        compte = self.Get_compte()
+        # Le formulaire mobile ne gère que ces deux types (pas les avances ni les remboursements)
+        if self.type not in LIBELLES:
+            raise Http404("Type d'opération inconnu")
+        # La vue du bureau lit le compte dans self.kwargs["categorie"]. Un visiteur non connecté
+        # n'a pas de structures : on laisse LoginRequiredMixin le renvoyer vers la connexion.
+        compte = self.Get_compte() if request.user.is_authenticated else None
         kwargs["categorie"] = self.kwargs["categorie"] = compte.pk if compte else 0
         return super(Ajouter, self).dispatch(request, *args, **kwargs)
 

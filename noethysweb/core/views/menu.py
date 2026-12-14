@@ -514,10 +514,11 @@ def GetMenuPrincipal(organisateur=None, user=None):
 
     # ------------------------------------ Mobile ------------------------------------
     # Espace dédié au téléphone : gabarit à part, pensé pour le pouce
-    menu_mobile = menu.Add(code="mobile_toc", titre="Mobile", icone="mobile", toujours_afficher=True)
+    menu_mobile = menu.Add(code="mobile_toc", titre="Mobile", icone="mobile")
     menu_mobile_actions = menu_mobile.Add(titre="Depuis le téléphone")
     menu_mobile_actions.Add(code="mobile_accueil", titre="Ouvrir l'espace mobile", icone="mobile")
     menu_mobile_actions.Add(code="mobile_justificatifs", titre="Photographier des justificatifs", icone="camera")
+    menu_mobile_actions.Add(code="mobile_operation_ajouter", titre="Saisir une dépense ou une recette", icone="eur", args=["debit"])
     menu_mobile_actions.Add(code="mobile_presence", titre="Pointer les présences", icone="check-square-o")
     menu_mobile_actions.Add(code="mobile_individus", titre="Fiches et infos médicales", icone="id-card-o")
     menu_mobile_actions.Add(code="mobile_article_ajouter", titre="Écrire un article", icone="newspaper-o")

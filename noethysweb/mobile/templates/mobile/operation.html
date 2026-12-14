@@ -32,8 +32,13 @@
         $("#apercu_justificatif").remove();
         var fichier = this.files && this.files[0];
         if (!fichier || fichier.type.indexOf("image/") !== 0) { return; }
-        $(this).after('<div id="apercu_justificatif" class="m-apercu"><img src="'
-            + URL.createObjectURL(fichier) + '" alt=""></div>');
+        // data: et non blob: : la politique CSP du site (img-src) n'autorise que data:
+        var champ = this, lecteur = new FileReader();
+        lecteur.onload = function(e) {
+            $(champ).after('<div id="apercu_justificatif" class="m-apercu"><img src="'
+                + e.target.result + '" alt=""></div>');
+        };
+        lecteur.readAsDataURL(fichier);
     });
 </script>
 {% endblock %}
