@@ -53,6 +53,9 @@ class Formulaire(FormulaireBase, ModelForm):
 
         self.fields['compte'].queryset = CompteBancaire.objects.filter(Q(structure__in=self.request.user.structures.all()) | Q(structure__isnull=True)).order_by("nom")
 
+        # Modes communs à toutes les structures + ceux de la structure de l'utilisateur
+        self.fields['mode'].queryset = ModeReglement.Get_accessibles(self.request.user)
+
         self.fields['modelimp'].queryset = ModeleImpression.objects.filter(categorie='reglement')
         if self.fields['modelimp'].queryset.exists():
             self.fields['modelimp'].initial = self.fields['modelimp'].queryset.first()

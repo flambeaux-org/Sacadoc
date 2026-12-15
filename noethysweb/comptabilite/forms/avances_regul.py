@@ -48,6 +48,8 @@ class Formulaire(FormulaireBase, forms.Form):
             regul_avance=False,
             remb_avance__in=[None, 0]
         )
+        # Modes communs à toutes les structures + ceux de la structure de l'utilisateur
+        self.fields['mode_id'].queryset = ModeReglement.Get_accessibles(self.request.user)
         self.fields['operations'].label_from_instance = self.label_from_instance
         self.fields['date'].initial = datetime.date.today()
 

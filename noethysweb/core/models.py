@@ -581,6 +581,10 @@ class ModeReglement(models.Model):
     especes = models.BooleanField(verbose_name="Règlement en espèces", default=False,
                                   help_text="Cochez pour les modes de règlement en liquide (espèces, monnaie).")
     encaissement = models.BooleanField(verbose_name="Encaissé par l'organisateur", default=False, help_text="Ne passe pas par les comptes bancaires et ne se saisit pas en comptabilité, mais compté en recettes dans le Bilan financier et le Suivi du budget.")
+    # Sans structure, le mode est un standard commun, réservé au staff. Avec une structure,
+    # il n'est proposé qu'aux utilisateurs de celle-ci.
+    structure = models.ForeignKey(Structure, verbose_name="Structure", on_delete=models.PROTECT, blank=True, null=True,
+                                  help_text="Laissez vide pour proposer ce mode de règlement à toutes les structures.")
 
     class Meta:
         db_table = 'modes_reglements'
@@ -589,6 +593,13 @@ class ModeReglement(models.Model):
 
     def __str__(self):
         return self.label
+
+    @staticmethod
+    def Get_accessibles(user):
+        """ Modes communs à toutes les structures, plus ceux des structures de l'utilisateur """
+        return ModeReglement.objects.filter(
+            models.Q(structure__isnull=True) | models.Q(structure__in=user.structures.all())
+        ).order_by("label")
 
 
 class Emetteur(models.Model):
