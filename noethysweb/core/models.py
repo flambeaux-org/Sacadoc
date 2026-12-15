@@ -2743,6 +2743,44 @@ class ModeleDocument(models.Model):
 
 
 
+class QuestionStandard(models.Model):
+    """ Bibliothèque de questions réutilisables.
+
+    Une question standard n'est pas une question posée : c'est un modèle que l'on recopie
+    dans un questionnaire (QuestionnaireQuestion) ou dans un formulaire (SondageQuestion).
+    L'insertion fait une copie indépendante, pour qu'une correction apportée ici plus tard
+    ne modifie pas une question à laquelle des familles ont déjà répondu.
+    """
+    idquestion_standard = models.AutoField(verbose_name="ID", db_column="IDquestion_standard", primary_key=True)
+    label = models.CharField(verbose_name="Intitulé de la question", max_length=250)
+    controle = models.CharField(verbose_name="Type de réponse", max_length=200, choices=[(ctrl["code"], ctrl["label"]) for ctrl in LISTE_CONTROLES_QUESTIONNAIRES])
+    choix = models.CharField(verbose_name="Choix", max_length=500, blank=True, null=True, help_text="Saisissez les choix possibles séparés par un point-virgule. Exemple : 'Bananes;Pommes;Poires'.")
+    texte_aide = models.CharField(verbose_name="Texte d'aide", max_length=500, blank=True, null=True, help_text="Vous pouvez saisir un texte d'aide qui apparaîtra sous le champ de saisie.")
+    ordre = models.IntegerField(verbose_name="Ordre", default=1, help_text="Ordre d'affichage dans la liste des questions standards.")
+    pour_questionnaires = models.BooleanField(verbose_name="Proposer dans les questionnaires", default=True, help_text="Cochez cette case pour pouvoir insérer cette question dans un questionnaire (informations durables).")
+    pour_formulaires = models.BooleanField(verbose_name="Proposer dans les formulaires", default=True, help_text="Cochez cette case pour pouvoir insérer cette question dans un formulaire (informations ponctuelles).")
+    obligatoire = models.BooleanField(verbose_name="Obligatoire dans les formulaires", default=False, help_text="Valeur proposée par défaut lors de l'insertion dans un formulaire.")
+    structure = models.ForeignKey(Structure, verbose_name="Structure", on_delete=models.PROTECT, blank=True, null=True, help_text="Laissez vide pour proposer cette question à toutes les structures.")
+
+    class Meta:
+        db_table = "questions_standards"
+        verbose_name = "question standard"
+        verbose_name_plural = "questions standards"
+        ordering = ["ordre", "label"]
+
+    def __str__(self):
+        return self.label
+
+    def Get_usages(self):
+        """ Libellé des usages cochés, pour l'affichage en liste """
+        usages = []
+        if self.pour_questionnaires:
+            usages.append("Questionnaires")
+        if self.pour_formulaires:
+            usages.append("Formulaires")
+        return ", ".join(usages) if usages else "Aucun"
+
+
 class QuestionnaireQuestion(models.Model):
     idquestion = models.AutoField(verbose_name="ID", db_column='IDquestion', primary_key=True)
     categorie = models.CharField(verbose_name="Catégorie", max_length=200, choices=LISTE_CATEGORIES_QUESTIONNAIRES)

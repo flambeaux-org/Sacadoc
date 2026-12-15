@@ -39,6 +39,23 @@ class Liste(PageMobile, TemplateView):
             return registres.filter(pk=idregistre).first()
         return registres.first()
 
+    def Dates_du_registre(self, registre):
+        """ Sépare les séances exploitables de celles qui ne sont pas des dates.
+
+        La saisie valide aujourd'hui le format JJ/MM/AAAA (cf. clean_date_seance), mais les
+        registres créés avant peuvent contenir des libellés libres. Le pointage ne sait pas
+        les enregistrer : on les écarte au lieu de laisser strptime lever une ValueError.
+        """
+        dates, ignorees = [], []
+        for libelle in _get_dates(registre):
+            try:
+                datetime.datetime.strptime(libelle, "%d/%m/%Y")
+            except (ValueError, TypeError):
+                ignorees.append(libelle)
+            else:
+                dates.append(libelle)
+        return dates, ignorees
+
     def Get_date(self, dates):
         """ Date demandée, sinon celle d'aujourd'hui si elle est au programme, sinon la première """
         demandee = self.request.GET.get("date")
@@ -61,7 +78,11 @@ class Liste(PageMobile, TemplateView):
             context["individus"] = []
             return context
 
-        dates = _get_dates(registre)
+        dates, ignorees = self.Dates_du_registre(registre)
+        if ignorees:
+            messages.warning(self.request, "Ces séances ne sont pas des dates valides et sont ignorées : %s. "
+                                           "Corrigez-les sur ordinateur dans la configuration du registre."
+                                           % ", ".join(ignorees))
         date = self.Get_date(dates)
         context["dates"] = dates
         context["date"] = date

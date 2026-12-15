@@ -559,6 +559,34 @@ class TestRegistrePresence(TerrainMixin, TestCase):
         self.assertEqual(reponse.context["nbre_presents"], 1)
         self.assertContains(reponse, "m-present")
 
+    def test_une_seance_qui_n_est_pas_une_date_est_ignoree(self):
+        """ Avant la validation du format, date_seance pouvait contenir du texte libre.
+
+        L'écran du bureau affiche ces libellés en colonne sans broncher ; le mobile les
+        passait à strptime, d'où une ValueError et une erreur 500 sur /mobile/presence.
+        """
+        self.registre.type_date = "LST"
+        self.registre.date_seance = "06, 07/07/2026"
+        self.registre.save()
+
+        reponse = self.client.get(reverse("mobile_presence"))
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.context["dates"], ["07/07/2026"])
+        self.assertEqual(reponse.context["date"], "07/07/2026")
+        self.assertIn("06", [str(m) for m in reponse.context["messages"]][0])
+
+    def test_un_registre_dont_aucune_seance_n_est_une_date(self):
+        self.registre.type_date = "LST"
+        self.registre.date_seance = "06, 07"
+        self.registre.save()
+
+        reponse = self.client.get(reverse("mobile_presence"))
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.context["dates"], [])
+        self.assertIsNone(reponse.context["date"])
+
     def test_sans_registre_l_ecran_renvoie_a_l_accueil(self):
         from core.models import Registre
         Registre.objects.all().delete()

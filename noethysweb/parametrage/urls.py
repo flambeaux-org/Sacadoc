@@ -26,7 +26,7 @@ from parametrage.views import organisateur, structures, \
     categories_produits, produits, produits_tarifs, postes_analytiques, comptes_comptables, categories_comptables, tiers, budgets, \
     types_qualifications_collaborateurs, types_pieces_collaborateurs, types_evenements_collaborateurs, types_postes_collaborateurs, \
     modeles_plannings_collaborateurs, groupes_collaborateurs, modeles_aides, transports, compagnies, lignes, lieux, arrets, modeles_impressions, \
-    modeles_word, releves_bancaires, sondages, types_allergies, types_dispmed, types_deduction, config_paiement, config_paiement_stripe, config_registre, \
+    modeles_word, releves_bancaires, sondages, questions_standards, types_allergies, types_dispmed, types_deduction, config_paiement, config_paiement_stripe, config_registre, \
     registre_personnel_fonctions, registre_personnel_qualifications, baremes_urssaf
 
 
@@ -524,6 +524,13 @@ urlpatterns = [
     path('parametrage/questions/ajouter/<str:categorie>', questionnaires.Ajouter.as_view(), name='questions_ajouter'),
     path('parametrage/questions/modifier/<str:categorie>/<int:pk>', questionnaires.Modifier.as_view(), name='questions_modifier'),
     path('parametrage/questions/supprimer/<str:categorie>/<int:pk>', questionnaires.Supprimer.as_view(), name='questions_supprimer'),
+    path('parametrage/questions/inserer/<str:categorie>', questionnaires.Inserer.as_view(), name='questions_standards_inserer'),
+
+    # Bibliothèque de questions standards
+    path('parametrage/questions_standards/liste', questions_standards.Liste.as_view(), name='questions_standards_liste'),
+    path('parametrage/questions_standards/ajouter', questions_standards.Ajouter.as_view(), name='questions_standards_ajouter'),
+    path('parametrage/questions_standards/modifier/<int:pk>', questions_standards.Modifier.as_view(), name='questions_standards_modifier'),
+    path('parametrage/questions_standards/supprimer/<int:pk>', questions_standards.Supprimer.as_view(), name='questions_standards_supprimer'),
 
     # Adresses mail
     path('parametrage/adresses_mail/liste', adresses_mail.Liste.as_view(), name='adresses_mail_liste'),
@@ -728,6 +735,8 @@ urlpatterns = [
     path('parametrage/sondages/valid_form_question', secure_ajax(sondages.Valid_form_question), name='ajax_sondages_valid_form_question'),
     path('parametrage/sondages/supprimer_question', secure_ajax(sondages.Supprimer_question), name='ajax_sondages_supprimer_question'),
     path('parametrage/sondages/reorganiser', secure_ajax(sondages.Reorganiser), name='ajax_sondages_reorganiser'),
+    path('parametrage/sondages/get_form_questions_standards', secure_ajax(sondages.Get_form_questions_standards), name='ajax_sondages_get_form_questions_standards'),
+    path('parametrage/sondages/valid_form_questions_standards', secure_ajax(sondages.Valid_form_questions_standards), name='ajax_sondages_valid_form_questions_standards'),
     path('paremetrage/activite/liste', secure_ajax(activites.Appliquer_modification), name='ajax_appliquer_modification_portail'),
 
 ]

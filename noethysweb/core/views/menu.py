@@ -276,6 +276,10 @@ def GetMenuPrincipal(organisateur=None, user=None):
     menu_pieces_individus = menu_individus.Add(titre="Pièces à diffuser aux familles")
     menu_pieces_individus.Add(code="portail_documents_liste", titre="Paramétrage", icone="file-text-o")
 
+    # Bibliothèque de questions réutilisables dans les questionnaires et les formulaires
+    menu_infos_questions_standards = menu_individus.Add(titre="Questions standards")
+    menu_infos_questions_standards.Add(code="questions_standards_liste", titre="Bibliothèque de questions standards", icone="file-text-o", staff_only=True)
+
     # Questionnaires
     menu_infos_questionnaires = menu_individus.Add(titre="Questionnaires (informations durables) ")
     menu_infos_questionnaires.Add(code="questionnaires_individus_liste", titre="Réponses", icone="file-text-o")
