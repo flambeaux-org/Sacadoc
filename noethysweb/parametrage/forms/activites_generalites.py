@@ -55,7 +55,7 @@ class Formulaire(FormulaireBase, ModelForm):
     class Meta:
         model = Activite
         fields = ["pay", "nom", "abrege", "pay_org", "coords_org", "rue", "cp", "ville", "tel", "fax", "mail", "site", "logo_org", "logo", "code_produit_local", "service1", "service2",
-                  "date_debut", "date_fin","abrege", "groupes_activites", "nbre_inscrits_max", "inscriptions_multiples", "regie", "code_comptable", "code_analytique", "structure", "public", "num_decla", "image", "date_traitements_visibles"]
+                  "date_debut", "date_fin","abrege", "groupes_activites", "nbre_inscrits_max", "inscriptions_multiples", "regie", "code_comptable", "code_analytique", "structure", "public", "num_decla", "image", "date_traitements_visibles", "verification_auto"]
         widgets = {
             'tel': Telephone(),
             'fax': Telephone(),
@@ -162,6 +162,11 @@ class Formulaire(FormulaireBase, ModelForm):
                 Field("type_nbre_inscrits"),
                 Field("nbre_inscrits_max"),
                 Field("inscriptions_multiples"),
+            ),
+            Fieldset("Vérification des fiches par les familles",
+                Field("verification_auto"),
+                HTML("<p class='text-muted'>Le délai exigé et le rythme des relances sont communs à tout "
+                     "le site (Paramétrage &gt; Renseignements &gt; Demandes de vérification des fiches).</p>"),
             ),
             Fieldset("Traitements médicaux",
                 Field("type_visibilite_traitements"),

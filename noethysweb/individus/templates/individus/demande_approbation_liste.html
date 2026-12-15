@@ -21,29 +21,67 @@
                 </select>
             </div>
             <br>
-            <form method="post" class="d-inline">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="demande_globale">
-                <button type="submit" class="btn btn-success">
-                    <i class="fa fa-envelope"></i> Envoi d'une demande de vérfication pour tous les inscrits
-                </button>
-            </form>
 
-            <form method="post" class="d-inline ms-2">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="demande_rappel">
-                <button type="submit" class="btn btn-warning">
-                    <i class="fa fa-envelope"></i> Envoi d'un rappel de la demande de vérification
-                </button>
-            </form>
+            {% if objet_activite %}
+                {% comment %} Echéance et compteurs : le directeur voit où il en est sans compter les lignes {% endcomment %}
+                <div class="card card-outline card-lightblue">
+                    <div class="card-body p-3">
+                        <div class="row">
+                            <div class="col-md-5">
+                                {% if echeance %}
+                                    <span class="text-muted">Vérification exigée pour le</span>
+                                    <b>{{ echeance|date:"d/m/Y" }}</b>
+                                    {% if jours_restants < 0 %}
+                                        <span class="badge bg-danger">Dépassée de {{ jours_restants|cut:"-" }} jour(s)</span>
+                                    {% elif jours_restants == 0 %}
+                                        <span class="badge bg-warning">C'est aujourd'hui</span>
+                                    {% else %}
+                                        <span class="badge bg-success">Dans {{ jours_restants }} jour(s)</span>
+                                    {% endif %}
+                                    <br>
+                                    <small class="text-muted">
+                                        Soit {{ parametres_verification.delai_echeance }} jours avant le début du séjour.
+                                    </small>
+                                {% else %}
+                                    <span class="text-red">Cette activité n'a pas de date de début : aucune échéance ne peut être calculée.</span>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-4">
+                                <span class="text-muted">Vérifiées :</span> <b class="text-green">{{ nbre_verifiees }}</b><br>
+                                <span class="text-muted">En attente :</span> <b style="color:#ff851b;">{{ nbre_en_attente }}</b><br>
+                                <span class="text-muted">En retard :</span> <b class="text-red">{{ nbre_en_retard }}</b>
+                            </div>
+                            <div class="col-md-3">
+                                {% if objet_activite.verification_auto %}
+                                    <span class="badge bg-success">Envois automatiques</span>
+                                    <br><small class="text-muted">Les demandes et relances partent toutes seules, rien à faire ici.</small>
+                                {% else %}
+                                    <span class="badge bg-secondary">Envois manuels</span>
+                                    <br><small class="text-muted">Rien ne part tout seul : utilisez le bouton ci-dessous, ou activez les envois automatiques sur la fiche de l'activité.</small>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
 
-            <form method="post" class="d-inline ms-2">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="demande_annulation">
-                <button type="submit" class="btn btn-danger">
-                    <i class="fa fa-bell"></i> Annuler les demandes de vérification
-                </button>
-            </form>
+            {% if objet_activite and not objet_activite.verification_auto %}
+                {% comment %} En mode automatique, la campagne se gère seule : aucun bouton à proposer {% endcomment %}
+                <form method="post" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="demande_globale">
+                    <button type="submit" class="btn btn-success">
+                        <i class="fa fa-envelope margin-r-5"></i>Lancer la campagne de vérification
+                    </button>
+                </form>
+                <p class="text-muted mt-2">
+                    Envoie la demande aux inscrits qui n'en ont pas encore reçu, et relance ceux qui
+                    n'ont pas vérifié depuis plus de {{ parametres_verification.cadence_relance }} jours.
+                    Relancez autant de fois que nécessaire : une famille ne reçoit jamais deux messages
+                    dans cet intervalle.
+                </p>
+            {% endif %}
+
             <script>
                 $(document).ready(function() {
                     function reload_page() {

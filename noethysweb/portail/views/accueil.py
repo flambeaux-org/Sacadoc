@@ -59,6 +59,13 @@ class Accueil(CustomView, TemplateView):
         inscriptions = Inscription.objects.filter(famille=self.request.user.famille, besoin_certification=True)
         context["nbre_verifications_manquantes"] = inscriptions.count()
 
+        # Vérifications dont la date limite est dépassée : alerte plus visible que le rappel habituel
+        from core.utils import utils_verification_fiches
+        parametres_verification = utils_verification_fiches.Get_parametres()
+        context["verifications_en_retard"] = [
+            inscription for inscription in inscriptions.select_related("activite", "individu")
+            if utils_verification_fiches.Statut(inscription, parametres_verification) == "en_retard"]
+
         # Adhésions manquantes
         if context["parametres_portail"].get("cotisations_afficher_page", False):
             context["cotisations_manquantes"] = utils_cotisations_manquantes.Get_cotisations_manquantes(famille=self.request.user.famille, exclure_individus=self.request.user.famille.individus_masques.all())
