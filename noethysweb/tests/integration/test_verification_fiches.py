@@ -127,6 +127,25 @@ def test_campagne_desactivee_globalement(activite, envois):
 
 
 @pytest.mark.django_db
+def test_une_nouvelle_activite_est_automatique_par_defaut(structure):
+    assert ActiviteFactory(structure=structure).verification_auto is True
+
+
+@pytest.mark.django_db
+def test_la_migration_bascule_les_activites_existantes_en_manuel(activite):
+    """Sans cela, activer la campagne écrirait d'un coup à toutes les familles des séjours
+    proches déjà en base. Les tests tournent avec --nomigrations, on rejoue la bascule."""
+    import importlib
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("core.migrations.0283_verification_auto_seulement_nouvelles_activites")
+    migration.passer_existant_en_manuel(django_apps, None)
+
+    activite.refresh_from_db()
+    assert activite.verification_auto is False
+
+
+@pytest.mark.django_db
 def test_une_activite_archivee_est_ignoree(activite, envois):
     # L'archivage passe actif et visible à faux (cf. outils/procedures/AR_ACTIVITE)
     activite.actif = False

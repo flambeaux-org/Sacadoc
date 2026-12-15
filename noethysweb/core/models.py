@@ -1315,7 +1315,7 @@ class Activite(models.Model):
     actif = models.BooleanField(verbose_name="Activité active", default=True, help_text="")
     date_traitements_visibles = models.DateTimeField(verbose_name="Date à partir de laquelle les traitements sont visibles", blank=True, null=True, help_text="Saisissez une date pour que les traitements soient visibles sur le portail à partir de cette date. Par défaut, les traitements sont visibles dès leur création.")
     verification_auto = models.BooleanField(verbose_name="Demandes de vérification automatiques", default=True,
-                                            help_text="Cochez pour que la demande de vérification des fiches et ses relances partent toutes seules avant le début de l'activité. Décochez pour les déclencher à la main depuis l'écran des demandes de vérification.")
+                                            help_text="Cochez pour que la demande de vérification des fiches et ses relances partent toutes seules avant le début de l'activité. Décochez pour les déclencher à la main depuis l'écran des demandes de vérification. Attention : à la première exécution, toutes les familles inscrites recevront un message si le séjour est proche.")
     objects = ActifManager()
     objects_all = models.Manager()
 

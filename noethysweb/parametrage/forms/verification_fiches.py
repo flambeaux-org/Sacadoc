@@ -58,8 +58,9 @@ class Formulaire(FormulaireBase, forms.Form):
             Commandes(annuler_url="{% url 'parametrage_toc' %}", ajouter=False),
             Fieldset("Règle du site",
                 HTML("<p class='text-muted'>Les envois sont désactivés tant que cette case n'est pas cochée. "
-                     "Relisez d'abord les textes ci-dessous : à la première exécution, toutes les familles "
-                     "dont le séjour approche recevront un message.</p>"),
+                     "Cocher ici n'écrit encore à personne : seules les activités réglées en envoi "
+                     "automatique sont concernées, et les activités existantes ont toutes été mises en "
+                     "manuel. Chaque directeur active la sienne depuis sa fiche d'activité.</p>"),
                 Field("actif"),
                 Field("delai_echeance"),
                 Field("ouverture"),

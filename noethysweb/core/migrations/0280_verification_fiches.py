@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='activite',
             name='verification_auto',
-            field=models.BooleanField(default=True, help_text="Cochez pour que la demande de vérification des fiches et ses relances partent toutes seules avant le début de l'activité. Décochez pour les déclencher à la main depuis l'écran des demandes de vérification.", verbose_name='Demandes de vérification automatiques'),
+            field=models.BooleanField(default=True, help_text="Cochez pour que la demande de vérification des fiches et ses relances partent toutes seules avant le début de l'activité. Décochez pour les déclencher à la main depuis l'écran des demandes de vérification. Attention : à la première exécution, toutes les familles inscrites recevront un message si le séjour est proche.", verbose_name='Demandes de vérification automatiques'),
         ),
         migrations.AddField(
             model_name='inscription',
