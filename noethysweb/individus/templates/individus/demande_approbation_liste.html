@@ -54,10 +54,10 @@
                             <div class="col-md-3">
                                 {% if objet_activite.verification_auto %}
                                     <span class="badge bg-success">Envois automatiques</span>
-                                    <br><small class="text-muted">Les demandes et relances partent toutes seules. Les boutons ci-dessous ne servent qu'en cas de besoin.</small>
+                                    <br><small class="text-muted">Les demandes et relances partent toutes seules, rien à faire ici.</small>
                                 {% else %}
                                     <span class="badge bg-secondary">Envois manuels</span>
-                                    <br><small class="text-muted">Rien ne part tout seul pour cette activité. Modifiez-la pour activer les envois automatiques.</small>
+                                    <br><small class="text-muted">Rien ne part tout seul : utilisez le bouton ci-dessous, ou activez les envois automatiques sur la fiche de l'activité.</small>
                                 {% endif %}
                             </div>
                         </div>
@@ -65,29 +65,23 @@
                 </div>
             {% endif %}
 
-            <form method="post" class="d-inline">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="demande_globale">
-                <button type="submit" class="btn btn-success">
-                    <i class="fa fa-envelope"></i> Envoi d'une demande de vérfication pour tous les inscrits
-                </button>
-            </form>
+            {% if objet_activite and not objet_activite.verification_auto %}
+                {% comment %} En mode automatique, la campagne se gère seule : aucun bouton à proposer {% endcomment %}
+                <form method="post" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="demande_globale">
+                    <button type="submit" class="btn btn-success">
+                        <i class="fa fa-envelope margin-r-5"></i>Lancer la campagne de vérification
+                    </button>
+                </form>
+                <p class="text-muted mt-2">
+                    Envoie la demande aux inscrits qui n'en ont pas encore reçu, et relance ceux qui
+                    n'ont pas vérifié depuis plus de {{ parametres_verification.cadence_relance }} jours.
+                    Relancez autant de fois que nécessaire : une famille ne reçoit jamais deux messages
+                    dans cet intervalle.
+                </p>
+            {% endif %}
 
-            <form method="post" class="d-inline ms-2">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="demande_rappel">
-                <button type="submit" class="btn btn-warning">
-                    <i class="fa fa-envelope"></i> Envoi d'un rappel de la demande de vérification
-                </button>
-            </form>
-
-            <form method="post" class="d-inline ms-2">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="demande_annulation">
-                <button type="submit" class="btn btn-danger">
-                    <i class="fa fa-bell"></i> Annuler les demandes de vérification
-                </button>
-            </form>
             <script>
                 $(document).ready(function() {
                     function reload_page() {

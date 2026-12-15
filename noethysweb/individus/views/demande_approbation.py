@@ -23,7 +23,9 @@ class Page(crud.Page):
     url_modifier = "demande_approbation_modifier"
     url_supprimer = "demande_approbation_supprimer"
     url_supprimer_plusieurs = "inscriptions_activite_supprimer_plusieurs"
-    description_liste = "Sélectionnez une activité puis effectuez la demande souhaitée. Vous pouvez soit demander à tous les inscrits de vérifier leurs informations personnelles ou relancer ceux qui ne l'ont pas encore fait."
+    description_liste = ("Sélectionnez une activité pour suivre où en est la vérification des fiches par les familles. "
+                         "Les demandes et les relances partent automatiquement avant la date limite, sauf si l'activité "
+                         "est réglée en envoi manuel.")
     description_saisie = "Saisissez toutes les informations concernant l'inscription à saisir et cliquez sur le bouton Enregistrer."
     objet_singulier = "une vérification"
     objet_pluriel = "des vérifications"
@@ -110,10 +112,11 @@ class Liste(Page, crud.Liste):
 
 
     def post(self, request, *args, **kwargs):
-        """ Envois manuels, pour les activités en mode manuel ou pour un cas particulier.
+        """ Lancement manuel de la campagne, pour les activités qui ne sont pas en automatique.
 
-        Tout passe par utils_verification_fiches : même textes paramétrés, un seul message
-        par famille, et la cadence de relance empêche d'envoyer deux fois le même jour.
+        Un seul bouton : le traitement ouvre les demandes manquantes et relance celles qui
+        sont dues. La cadence empêche d'envoyer deux fois à la même famille, donc cliquer
+        plusieurs fois est sans danger.
         """
         action = request.POST.get("action")
         activite_id = self.Get_activite()
@@ -121,27 +124,19 @@ class Liste(Page, crud.Liste):
             messages.error(request, "Aucune activité sélectionnée.")
             return redirect(request.path)
 
-        activite = Activite.objects_all.filter(pk=activite_id, structure__in=request.user.structures.all()).first()
+        # Activite.objects exclut les activités archivées : on n'écrit pas aux familles
+        # d'un séjour rangé, même en passant par l'URL.
+        activite = Activite.objects.filter(pk=activite_id, structure__in=request.user.structures.all()).first()
         if not activite:
-            messages.error(request, "Vous n'avez pas les droits sur cette activité.")
+            messages.error(request, "Activité introuvable, archivée, ou hors de vos droits.")
             return redirect(request.path)
 
-        if action == "demande_annulation":
-            nbre = Inscription.objects.filter(activite=activite).update(
-                besoin_certification=False, verification_demandee_le=None,
-                verification_derniere_relance=None, verification_nbre_relances=0)
-            messages.success(request, "%d demande(s) de vérification annulée(s)." % nbre)
-            return redirect(request.path)
-
-        if action not in ("demande_globale", "demande_rappel"):
+        if action != "demande_globale":
             messages.error(request, "Action inconnue.")
             return redirect(request.path)
 
         parametres = utils_verification_fiches.Get_parametres()
-        bilan = utils_verification_fiches.Traiter_activite(
-            activite, parametres=parametres, request=request,
-            # Le rappel ne s'adresse qu'aux demandes déjà ouvertes
-            ouvrir=(action == "demande_globale"))
+        bilan = utils_verification_fiches.Traiter_activite(activite, parametres=parametres, request=request)
 
         if bilan["ouvertures"]:
             messages.success(request, "%d inscription(s) mise(s) en demande de vérification." % bilan["ouvertures"])
@@ -225,6 +220,10 @@ class EnvoyerDemandeIndividuelle(View):
 
         if inscription.activite.structure not in request.user.structures.all():
             messages.error(request, "Vous n'avez pas les droits sur cette activité.")
+            return retour
+
+        if not inscription.activite.actif:
+            messages.error(request, "Cette activité est archivée : aucune demande ne peut partir.")
             return retour
 
         parametres = utils_verification_fiches.Get_parametres()

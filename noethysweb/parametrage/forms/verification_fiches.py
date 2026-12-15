@@ -15,7 +15,7 @@ AIDE_VARIABLES = (
     "<p class='text-muted'>Variables utilisables dans l'objet et dans le texte : "
     "<code>{prenoms}</code> (les prénoms concernés dans la famille), <code>{famille}</code>, "
     "<code>{activite}</code>, <code>{date_debut}</code>, <code>{echeance}</code>, "
-    "<code>{lien}</code> et <code>{organisateur}</code>.</p>"
+    "<code>{lien}</code> (l'adresse du portail, reprise du site) et <code>{organisateur}</code>.</p>"
 )
 
 
@@ -34,9 +34,6 @@ class Formulaire(FormulaireBase, forms.Form):
                                          help_text="Avant la date limite. Une famille ne peut pas être relancée plus souvent.")
     cadence_relance_retard = forms.IntegerField(label="Intervalle entre deux relances en retard (jours)", min_value=1,
                                                 help_text="Une fois la date limite dépassée, jusqu'au début du séjour.")
-    lien_portail = forms.CharField(label="Adresse du portail famille", required=False,
-                                   help_text="Lien inséré dans les messages à la place de la variable {lien}.")
-
     objet_demande = forms.CharField(label="Objet", required=False)
     corps_demande = forms.CharField(label="Texte", required=False, widget=Editeur())
     objet_relance = forms.CharField(label="Objet", required=False)
@@ -77,7 +74,6 @@ class Formulaire(FormulaireBase, forms.Form):
                      "qui organise l'activité.</p>"),
             ),
             Fieldset("Messages",
-                Field("lien_portail"),
                 HTML(AIDE_VARIABLES),
             ),
             Fieldset("Première demande",

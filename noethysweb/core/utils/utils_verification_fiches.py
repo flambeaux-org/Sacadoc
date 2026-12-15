@@ -15,7 +15,9 @@ ou manuelle se décide activité par activité (Activite.verification_auto).
 import datetime
 import logging
 
+from django.conf import settings
 from django.db.models import Q
+from django.urls import reverse
 
 from core.models import Activite, Destinataire, Inscription, Mail, Organisateur
 from core.utils import utils_parametres
@@ -57,7 +59,6 @@ PARAMETRES_DEFAUT = {
     "ouverture": 30,
     "cadence_relance": 7,
     "cadence_relance_retard": 3,
-    "lien_portail": "",
     "objet_demande": "Vérification des informations de {prenoms}",
     "corps_demande": CORPS_DEMANDE_DEFAUT,
     "objet_relance": "Rappel : vérification des informations de {prenoms}",
@@ -117,11 +118,12 @@ def Activites_a_traiter(aujourdhui=None, parametres=None):
     aujourdhui = aujourdhui or datetime.date.today()
     parametres = parametres or Get_parametres()
 
-    conditions = Q(verification_auto=True) & Q(actif=True) & Q(date_debut__isnull=False)
-    # Jusqu'au début du séjour : après, relancer n'a plus d'intérêt
+    # Activite.objects exclut déjà les activités archivées (l'archivage passe actif à faux)
+    conditions = Q(verification_auto=True) & Q(date_debut__isnull=False)
+    # Uniquement les séjours à venir : une fois commencés, relancer n'a plus d'intérêt
     conditions &= Q(date_debut__gte=aujourdhui)
     activites = []
-    for activite in Activite.objects_all.filter(conditions):
+    for activite in Activite.objects.filter(conditions):
         ouverture = Date_ouverture(activite, parametres)
         if ouverture and ouverture <= aujourdhui:
             activites.append(activite)
@@ -166,7 +168,23 @@ def Grouper_par_famille(inscriptions):
     return familles
 
 
-def Get_contexte(famille, inscriptions, parametres, organisateur=None):
+def Get_lien_portail(request=None):
+    """ Adresse du portail famille, déduite du site lui-même.
+
+    Avec une requête on prend l'URL réellement servie ; la tâche planifiée n'en a pas,
+    on retombe alors sur le premier hôte déclaré qui ne soit pas une adresse locale
+    (même principe que utils_email.Get_contexte_portail).
+    """
+    if request:
+        return request.build_absolute_uri(reverse("portail_accueil"))
+    hotes = [hote for hote in settings.ALLOWED_HOSTS if hote not in ("localhost", "127.0.0.1", "*")]
+    if not hotes:
+        logger.warning("Vérification des fiches : aucun hôte public dans ALLOWED_HOSTS, lien absent du message.")
+        return ""
+    return "https://%s%s" % (hotes[0], reverse("portail_accueil"))
+
+
+def Get_contexte(famille, inscriptions, parametres, organisateur=None, request=None):
     activite = inscriptions[0].activite
     echeance = Echeance(activite, parametres)
     prenoms = ", ".join(sorted({inscription.individu.prenom for inscription in inscriptions if inscription.individu}))
@@ -176,7 +194,7 @@ def Get_contexte(famille, inscriptions, parametres, organisateur=None):
         "activite": activite.nom,
         "date_debut": activite.date_debut.strftime("%d/%m/%Y") if activite.date_debut else "",
         "echeance": echeance.strftime("%d/%m/%Y") if echeance else "",
-        "lien": parametres.get("lien_portail") or "",
+        "lien": Get_lien_portail(request),
         "organisateur": (organisateur.nom if organisateur else ""),
     }
 
@@ -219,7 +237,7 @@ def Envoyer(famille, inscriptions, modele, parametres, request=None, organisateu
                        activite.structure if activite else "?")
         return False
 
-    contexte = Get_contexte(famille, inscriptions, parametres, organisateur)
+    contexte = Get_contexte(famille, inscriptions, parametres, organisateur, request)
     mail = Mail.objects.create(
         categorie="saisie_libre",
         objet=Formater(parametres.get("objet_%s" % modele), contexte),
@@ -233,7 +251,7 @@ def Envoyer(famille, inscriptions, modele, parametres, request=None, organisateu
     return bool(utils_email.Envoyer_model_mail(idmail=mail.pk, request=request))
 
 
-def Traiter_activite(activite, aujourdhui=None, parametres=None, request=None, organisateur=None, ouvrir=True):
+def Traiter_activite(activite, aujourdhui=None, parametres=None, request=None, organisateur=None):
     """ Ouvre la campagne si besoin puis envoie les relances dues. Renvoie un compte-rendu. """
     aujourdhui = aujourdhui or datetime.date.today()
     parametres = parametres or Get_parametres()
@@ -247,7 +265,7 @@ def Traiter_activite(activite, aujourdhui=None, parametres=None, request=None, o
     bilan = {"ouvertures": 0, "relances": 0, "envois": 0, "echecs": 0, "sans_email": []}
 
     # Ouverture : on marque le besoin, puis on envoie en une seule fois par famille
-    nouvelles = Inscriptions_a_ouvrir(activite) if ouvrir else []
+    nouvelles = Inscriptions_a_ouvrir(activite)
     for famille, inscriptions in Grouper_par_famille(nouvelles).items():
         envoye = Envoyer(famille, inscriptions, "demande", parametres, request, organisateur)
         for inscription in inscriptions:

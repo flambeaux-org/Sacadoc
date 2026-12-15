@@ -127,6 +127,47 @@ def test_campagne_desactivee_globalement(activite, envois):
 
 
 @pytest.mark.django_db
+def test_une_activite_archivee_est_ignoree(activite, envois):
+    # L'archivage passe actif et visible à faux (cf. outils/procedures/AR_ACTIVITE)
+    activite.actif = False
+    activite.visible = False
+    activite.save()
+    inscrire(activite)
+
+    utils_verification_fiches.Traiter(aujourdhui=AUJOURDHUI)
+
+    assert Inscription.objects.get().besoin_certification is False
+    assert envois == []
+
+
+@pytest.mark.django_db
+def test_les_boutons_manuels_refusent_une_activite_archivee(client, activite, envois):
+    inscrire(activite)
+    activite.actif = False
+    activite.save()
+    client.force_login(directeur(activite.structure))
+
+    client.post(url_liste(activite), {"action": "demande_globale"})
+
+    assert Inscription.objects.get().besoin_certification is False
+    assert envois == []
+
+
+@pytest.mark.django_db
+def test_l_envoi_individuel_refuse_une_activite_archivee(client, activite, envois):
+    inscription = inscrire(activite)
+    activite.actif = False
+    activite.save()
+    client.force_login(directeur(activite.structure))
+
+    client.get(reverse("demande_approbation_individuelle", args=[inscription.pk]))
+
+    inscription.refresh_from_db()
+    assert inscription.besoin_certification is False
+    assert envois == []
+
+
+@pytest.mark.django_db
 def test_une_activite_deja_commencee_n_est_plus_traitee(structure, envois):
     passee = ActiviteFactory(structure=structure, date_debut=datetime.date(2026, 5, 1),
                              date_fin=datetime.date(2026, 5, 10))
@@ -278,7 +319,6 @@ def test_les_variables_sont_remplacees(activite, envois):
     utils_verification_fiches.Set_parametres({
         "objet_demande": "{prenoms} / {activite}",
         "corps_demande": "<p>{echeance} {date_debut} {lien} {organisateur}</p>",
-        "lien_portail": "https://exemple.org/",
     })
     inscrire(activite, prenom="Chloé")
 
@@ -286,7 +326,30 @@ def test_les_variables_sont_remplacees(activite, envois):
 
     assert envois[0].objet == "Chloé / %s" % activite.nom
     assert "17/06/2026" in envois[0].html and "01/07/2026" in envois[0].html
-    assert "https://exemple.org/" in envois[0].html and "Les Flambeaux" in envois[0].html
+    assert "Les Flambeaux" in envois[0].html
+
+
+@pytest.mark.django_db
+def test_le_lien_est_repris_du_site(activite, envois, settings):
+    # Sans requête (tâche planifiée), le lien se déduit du premier hôte public déclaré
+    settings.ALLOWED_HOSTS = ["localhost", "sacadoc.exemple.org"]
+    utils_verification_fiches.Set_parametres({"corps_demande": "<p>{lien}</p>"})
+    inscrire(activite)
+
+    utils_verification_fiches.Traiter(aujourdhui=AUJOURDHUI)
+
+    assert "https://sacadoc.exemple.org/" in envois[0].html
+
+
+@pytest.mark.django_db
+def test_sans_hote_public_le_lien_est_vide_sans_planter(activite, envois, settings):
+    settings.ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+    utils_verification_fiches.Set_parametres({"corps_demande": "<p>[{lien}]</p>"})
+    inscrire(activite)
+
+    utils_verification_fiches.Traiter(aujourdhui=AUJOURDHUI)
+
+    assert "[]" in envois[0].html
 
 
 @pytest.mark.django_db
@@ -329,6 +392,19 @@ def test_l_ecran_affiche_l_echeance_et_les_compteurs(client, activite):
 
 
 @pytest.mark.django_db
+def test_le_bouton_n_apparait_qu_en_mode_manuel(client, activite):
+    inscrire(activite)
+    client.force_login(directeur(activite.structure))
+
+    # En automatique, la campagne se gère seule : aucun bouton
+    assert "Lancer la campagne" not in client.get(url_liste(activite)).content.decode()
+
+    activite.verification_auto = False
+    activite.save()
+    assert "Lancer la campagne" in client.get(url_liste(activite)).content.decode()
+
+
+@pytest.mark.django_db
 def test_le_bouton_global_ouvre_la_campagne(client, activite, envois):
     inscrire(activite)
     client.force_login(directeur(activite.structure))
@@ -349,23 +425,6 @@ def test_le_bouton_global_respecte_la_cadence(client, activite, envois):
 
     # Le second clic ne doit pas renvoyer un message à la même famille
     assert len(envois) == 1
-
-
-@pytest.mark.django_db
-def test_le_bouton_annuler_remet_tout_a_zero(client, activite):
-    inscription = inscrire(activite)
-    inscription.besoin_certification = True
-    inscription.verification_demandee_le = datetime.datetime(2026, 5, 20)
-    inscription.verification_nbre_relances = 2
-    inscription.save()
-    client.force_login(directeur(activite.structure))
-
-    client.post(url_liste(activite), {"action": "demande_annulation"})
-
-    inscription.refresh_from_db()
-    assert inscription.besoin_certification is False
-    assert inscription.verification_demandee_le is None
-    assert inscription.verification_nbre_relances == 0
 
 
 @pytest.mark.django_db
