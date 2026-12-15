@@ -9,7 +9,7 @@ from django.db.models import Q, Sum
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
 from core.models import Inscription, Activite, Rattachement, Cotisation, Groupe, Prestation, Ventilation, Mail, Destinataire
-from core.utils import utils_texte
+from core.utils import utils_texte, utils_verification_fiches
 from fiche_individu.forms.individu_inscriptions import Formulaire
 from django.shortcuts import redirect
 from django.contrib import messages
@@ -67,7 +67,39 @@ class Liste(Page, crud.Liste):
         context['liste_activites'] = [(None, "--------")] + liste_activites
 
         context['url_supprimer_plusieurs'] = reverse_lazy(self.url_supprimer_plusieurs, kwargs={'activite': self.kwargs.get('activite', None), "listepk": "xxx"})
+
+        # Echéance et compteurs de l'activité sélectionnée
+        context.update(self.Get_suivi())
         return context
+
+    def Get_suivi(self):
+        """ Echéance, compteurs et mode d'envoi de l'activité sélectionnée """
+        parametres = utils_verification_fiches.Get_parametres()
+        suivi = {"parametres_verification": parametres, "objet_activite": None, "echeance": None,
+                 "jours_restants": None, "nbre_verifiees": 0, "nbre_en_attente": 0, "nbre_en_retard": 0}
+        if not self.Get_activite():
+            return suivi
+
+        activite = Activite.objects_all.filter(pk=self.Get_activite()).first()
+        if not activite:
+            return suivi
+
+        aujourdhui = datetime.date.today()
+        echeance = utils_verification_fiches.Echeance(activite, parametres)
+        suivi["objet_activite"] = activite
+        suivi["echeance"] = echeance
+        if echeance:
+            suivi["jours_restants"] = (echeance - aujourdhui).days
+
+        for inscription in Inscription.objects.filter(activite=activite).select_related("activite"):
+            statut = utils_verification_fiches.Statut(inscription, parametres, aujourdhui)
+            if statut == "verifiee":
+                suivi["nbre_verifiees"] += 1
+            elif statut == "en_retard":
+                suivi["nbre_en_retard"] += 1
+            else:
+                suivi["nbre_en_attente"] += 1
+        return suivi
 
     def Get_activite(self):
         activite = self.kwargs.get("activite", None)
@@ -78,144 +110,63 @@ class Liste(Page, crud.Liste):
 
 
     def post(self, request, *args, **kwargs):
-            action = request.POST.get("action")
-            activite_id = self.Get_activite()
-            if not activite_id:
-                messages.error(request, "Aucune activité sélectionnée.")
-                return redirect(request.path)
+        """ Envois manuels, pour les activités en mode manuel ou pour un cas particulier.
 
-            erreurs = []
-            inscriptions = self.get_queryset()
+        Tout passe par utils_verification_fiches : même textes paramétrés, un seul message
+        par famille, et la cadence de relance empêche d'envoyer deux fois le même jour.
+        """
+        action = request.POST.get("action")
+        activite_id = self.Get_activite()
+        if not activite_id:
+            messages.error(request, "Aucune activité sélectionnée.")
+            return redirect(request.path)
 
-            # GLOBAL
-            if action == "demande_globale":
-                mails_crees = 0
-                for ins in inscriptions:
-                    ins.besoin_certification = True
-                    ins.save()
+        activite = Activite.objects_all.filter(pk=activite_id, structure__in=request.user.structures.all()).first()
+        if not activite:
+            messages.error(request, "Vous n'avez pas les droits sur cette activité.")
+            return redirect(request.path)
 
-                    act = ins.activite.nom
-                    jeune = ins.individu.prenom
-                    objet = f"[SACADOC] Demande de vérification des informations personnelles de {jeune}"
-                    html = (
-                        "<p>Bonjour,&nbsp;</p>"
-                        f"<p>Le directeur de l'activité : {act} a effectué une demande de vérification des informations de {jeune}.</p>"
-                        "<p>Merci de vous rendre sur Sacadoc ou de suivre ce lien pour effectuer la démarche : "
-                        "<a href='https://sacadoc.flambeaux.org/'>Sacadoc</a>.</p>"
-                        "<p>Bonne journée,&nbsp;</p>"
-                        "<p>L'équipe Sacadoc</p>"
-                    )
-                    adresse_exp = request.user.adresse_exp
-                    rattachement = Rattachement.objects.filter(individu=ins.individu).first()
-                    if not rattachement or not rattachement.famille or not rattachement.famille.mail:
-                        erreurs.append(f"{jeune} ({ins.individu.nom})")
-                        continue  # On ne crée pas de mail pour cette inscription
-                    famille = rattachement.famille
+        if action == "demande_annulation":
+            nbre = Inscription.objects.filter(activite=activite).update(
+                besoin_certification=False, verification_demandee_le=None,
+                verification_derniere_relance=None, verification_nbre_relances=0)
+            messages.success(request, "%d demande(s) de vérification annulée(s)." % nbre)
+            return redirect(request.path)
 
-                    mail = Mail.objects.create(
-                        categorie="saisie_libre",
-                        objet=objet,
-                        html=html,
-                        adresse_exp=adresse_exp,
-                        selection="NON_ENVOYE",
-                        utilisateur=request.user,
-                    )
-                    destinataire = Destinataire.objects.create(categorie="famille", famille=famille,
-                                                               adresse=famille.mail,)
+        if action not in ("demande_globale", "demande_rappel"):
+            messages.error(request, "Action inconnue.")
+            return redirect(request.path)
 
-                    mail.destinataires.add(destinataire)
-                    succes = utils_email.Envoyer_model_mail(idmail=mail.pk, request=request)
+        parametres = utils_verification_fiches.Get_parametres()
+        bilan = utils_verification_fiches.Traiter_activite(
+            activite, parametres=parametres, request=request,
+            # Le rappel ne s'adresse qu'aux demandes déjà ouvertes
+            ouvrir=(action == "demande_globale"))
 
-                    if succes:
-                        messages.add_message(request, messages.INFO,
-                                             f"Une notification a été envoyé par email à la famille {famille}")
-                    else:
-                        messages.add_message(request, messages.ERROR,
-                                             f"La notification par email n'a pas pu être envoyée à la famille {famille}")
-
-                if erreurs:
-                    messages.warning(request,
-                                         "Pas de mail créé pour les inscriptions suivantes (informations manquantes) : " + ", ".join(
-                                             erreurs))
-
-                messages.success(request, f"{inscriptions.count()} inscriptions mises en demande de vérification.")
-                return redirect(request.path)
-
-
-            # RAPPEL
-            elif action == "demande_rappel":
-                limite = datetime.datetime.now() - datetime.timedelta(days=180)
-                erreurs = []
-
-                # Sélection des inscriptions à rappeler
-                a_rappeler = inscriptions.filter().exclude(besoin_certification=False)
-
-                for ins in a_rappeler:
-                    act = ins.activite.nom
-                    jeune = ins.individu.prenom
-                    objet = f"[SACADOC] Rappel : vérification des informations personnelles de {jeune}"
-                    html = (
-                        "<p>Bonjour,&nbsp;</p>"
-                        f"<p>Le directeur de l'activité : {act} vous rappelle de vérifier les informations personnelles de {jeune}.</p>"
-                        "<p>Merci de vous rendre sur Sacadoc ou de suivre ce lien pour effectuer la démarche : "
-                        "<a href='https://sacadoc.flambeaux.org/'>Sacadoc</a>.</p>"
-                        "<p>Bonne journée,&nbsp;</p>"
-                        "<p>L'équipe Sacadoc</p>"
-                    )
-
-                    adresse_exp = request.user.adresse_exp
-                    rattachement = Rattachement.objects.filter(individu=ins.individu).first()
-                    if not rattachement or not rattachement.famille or not rattachement.famille.mail:
-                        erreurs.append(f"{jeune} ({ins.individu.nom})")
-                        continue
-
-                    famille = rattachement.famille
-
-                    mail = Mail.objects.create(
-                        categorie="saisie_libre",
-                        objet=objet,
-                        html=html,
-                        adresse_exp=adresse_exp,
-                        selection="NON_ENVOYE",
-                        utilisateur=request.user,
-                    )
-                    destinataire = Destinataire.objects.create(
-                        categorie="famille",
-                        famille=famille,
-                        adresse=famille.mail,
-                    )
-                    mail.destinataires.add(destinataire)
-
-                    succes = utils_email.Envoyer_model_mail(idmail=mail.pk, request=request)
-                    if succes:
-                        messages.info(request, f"Rappel envoyé par email à la famille {famille}")
-                    else:
-                        messages.error(request, f"Le rappel n'a pas pu être envoyé à la famille {famille}")
-
-                if erreurs:
-                    messages.warning(
-                        request,
-                        "Pas de mail créé pour les inscriptions suivantes (informations manquantes) : " + ", ".join(
-                            erreurs)
-                    )
-
-                messages.success(request, f"{a_rappeler.count()} rappels envoyés.")
-                return redirect(request.path)
-
-            elif action == "demande_annulation":
-                inscriptions.update(besoin_certification=False)
-                messages.success(request, f"{inscriptions.count()} inscriptions remises à jour pour le rappel.")
-                return redirect(request.path)
+        if bilan["ouvertures"]:
+            messages.success(request, "%d inscription(s) mise(s) en demande de vérification." % bilan["ouvertures"])
+        if bilan["relances"]:
+            messages.success(request, "%d relance(s) envoyée(s)." % bilan["relances"])
+        if not bilan["ouvertures"] and not bilan["relances"]:
+            messages.info(request, "Rien à envoyer : soit tout est déjà vérifié, soit les familles ont "
+                                   "été relancées trop récemment (intervalle de %s jours)."
+                                   % parametres["cadence_relance"])
+        if bilan["sans_email"]:
+            messages.warning(request, "Aucun message envoyé à ces familles (email manquant ou adresse "
+                                      "d'expédition absente sur la structure) : %s" % ", ".join(bilan["sans_email"]))
+        return redirect(request.path)
 
     class datatable_class(MyDatatable):
         filtres = [ "individu__nom", "individu__prenom","besoin_certification", "last_approbation"]
         actions = columns.TextColumn("Actions", sources=None, processor="Get_actions_speciales")
         individu = columns.CompoundColumn("Individu", sources=["individu__nom", "individu__prenom"])
         last_approbation = columns.TextColumn("Date de dernière vérification", sources=[lambda instance: instance.last_certification_date or datetime.datetime.min], processor="Get_certification_date")
-        besoin_certification = columns.TextColumn("Demande de vérification en attente", sources=["besoin_certification"], processor="Format_bool")
+        besoin_certification = columns.TextColumn("Statut", sources=["besoin_certification"], processor="Format_bool")
+        relances = columns.TextColumn("Relances", sources=["verification_nbre_relances"], processor="Get_relances")
+
         class Meta:
             structure_template = MyDatatable.structure_template
-            columns = [ "individu","besoin_certification","last_approbation"]
+            columns = [ "individu","besoin_certification","last_approbation","relances"]
             hidden_columns = []
             page_length = 100
             processors = {
@@ -225,11 +176,20 @@ class Liste(Page, crud.Liste):
             ordering = ["individu"]
 
         def Format_bool(self, instance, *args, **kwargs):
-            # instance = Inscription
-            if instance.besoin_certification:
-                return "<span style='color: red; font-weight: bold;'>Oui</span>"
-            else:
-                return "<span style='color: green; font-weight: bold;'>Non</span>"
+            """ Vérifiée, en attente ou en retard sur l'échéance de l'activité """
+            statut = utils_verification_fiches.Statut(instance)
+            if statut == "verifiee":
+                return "<span style='color: green; font-weight: bold;'>Vérifiée</span>"
+            if statut == "en_retard":
+                return "<span style='color: red; font-weight: bold;'><i class='fa fa-exclamation-triangle margin-r-5'></i>En retard</span>"
+            return "<span style='color: #ff851b; font-weight: bold;'>En attente</span>"
+
+        def Get_relances(self, instance, *args, **kwargs):
+            """ Nombre de relances et date du dernier envoi, pour savoir si on peut rappeler """
+            if not instance.verification_demandee_le:
+                return "-"
+            dernier = instance.verification_derniere_relance or instance.verification_demandee_le
+            return "%d (le %s)" % (instance.verification_nbre_relances or 0, dernier.strftime("%d/%m/%Y"))
 
         def Get_certification_date(self, instance, *args, **kwargs):
             # instance = Inscription
@@ -257,60 +217,36 @@ class Liste(Page, crud.Liste):
 
 
 class EnvoyerDemandeIndividuelle(View):
+    """ Demande ou relance pour une seule inscription, depuis la liste """
+
     def get(self, request, pk):
-        ins = get_object_or_404(Inscription, pk=pk)
+        inscription = get_object_or_404(Inscription, pk=pk)
+        retour = redirect(reverse("demande_approbation_liste", kwargs={"activite": "A%s" % inscription.activite_id}))
 
-        # Vérification des droits (structure de l'utilisateur)
-        if ins.activite.structure not in request.user.structures.all():
+        if inscription.activite.structure not in request.user.structures.all():
             messages.error(request, "Vous n'avez pas les droits sur cette activité.")
-            return redirect(reverse("demande_approbation_liste", kwargs={"activite": "A%s" % ins.activite_id}))
+            return retour
 
-        ins.besoin_certification = True
-        ins.save()
+        parametres = utils_verification_fiches.Get_parametres()
+        famille = inscription.famille
+        premiere_demande = not inscription.verification_demandee_le
+        modele = "demande" if premiere_demande else (
+            "retard" if utils_verification_fiches.Statut(inscription, parametres) == "en_retard" else "relance")
+        envoye = utils_verification_fiches.Envoyer(famille, [inscription], modele, parametres, request=request)
 
-        act = ins.activite.nom
-        jeune = ins.individu.prenom
-        objet = f"[SACADOC] Demande de vérification des informations personnelles de {jeune}"
-        html = (
-            "<p>Bonjour,&nbsp;</p>"
-            f"<p>Le directeur de l'activité : {act} a effectué une demande de vérification des informations de {jeune}.</p>"
-            "<p>Merci de vous rendre sur Sacadoc ou de suivre ce lien pour effectuer la démarche : "
-            "<a href='https://sacadoc.flambeaux.org/'>Sacadoc</a>.</p>"
-            "<p>Bonne journée,&nbsp;</p>"
-            "<p>L'équipe Sacadoc</p>"
-        )
-
-        adresse_exp = request.user.adresse_exp
-        rattachement = Rattachement.objects.filter(individu=ins.individu).first()
-
-        if not rattachement or not rattachement.famille or not rattachement.famille.mail:
-            messages.error(request, f"Impossible d'envoyer la demande pour {jeune} ({ins.individu.nom}) : informations manquantes.")
-            return redirect(reverse("demande_approbation_liste", kwargs={"activite": "A%s" % ins.activite_id}))
-
-        famille = rattachement.famille
-
-        mail = Mail.objects.create(
-            categorie="saisie_libre",
-            objet=objet,
-            html=html,
-            adresse_exp=adresse_exp,
-            selection="NON_ENVOYE",
-            utilisateur=request.user,
-        )
-        destinataire = Destinataire.objects.create(
-            categorie="famille",
-            famille=famille,
-            adresse=famille.mail,
-        )
-        mail.destinataires.add(destinataire)
-
-        succes = utils_email.Envoyer_model_mail(idmail=mail.pk, request=request)
-
-        if succes:
-            messages.success(request, f"Demande envoyée par email à la famille {famille} pour {jeune}.")
+        maintenant = datetime.datetime.now()
+        inscription.besoin_certification = True
+        if premiere_demande:
+            inscription.verification_demandee_le = maintenant
         else:
-            messages.error(request, f"La demande n'a pas pu être envoyée à la famille {famille}.")
+            inscription.verification_derniere_relance = maintenant
+            inscription.verification_nbre_relances = (inscription.verification_nbre_relances or 0) + 1
+        inscription.save()
 
-        return redirect(reverse("demande_approbation_liste", kwargs={"activite": "A%s" % ins.activite_id}))
-
-
+        if envoye:
+            messages.success(request, "Demande envoyée par email à la famille %s pour %s."
+                             % (famille, inscription.individu.prenom))
+        else:
+            messages.error(request, "La demande a été enregistrée mais l'email n'a pas pu être envoyé "
+                                    "(email de la famille ou adresse d'expédition de la structure manquante).")
+        return retour

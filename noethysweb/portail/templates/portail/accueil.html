@@ -34,6 +34,23 @@
     {% endif %}
 
 
+    {# Vérifications en retard : la date limite du séjour est passée, on insiste #}
+    {% if verifications_en_retard %}
+        <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap mb-3">
+            <div class="mr-2">
+                <i class="fa fa-exclamation-triangle margin-r-5"></i>
+                <b>{% trans "La date limite est dépassée." %}</b>
+                {% blocktrans %}Les informations suivantes doivent être vérifiées au plus vite :{% endblocktrans %}
+                {% for inscription in verifications_en_retard %}
+                    {{ inscription.individu.prenom }} ({{ inscription.activite.nom }}){% if not forloop.last %}, {% endif %}
+                {% endfor %}
+            </div>
+            <a href="{% url 'portail_completer_dossier' %}" class="btn btn-danger text-nowrap">
+                <i class="fa fa-pencil margin-r-5"></i>{% trans "Vérifier maintenant" %}
+            </a>
+        </div>
+    {% endif %}
+
     {# Bouton principal pour compléter le dossier en une fois : englobe toutes les alertes de dossier (sauf les messages) #}
     {% if nbre_renseignements_manquants or nbre_vaccinations_manquantes or nbre_pieces_manquantes or nbre_questionnaires_manquants or nbre_verifications_manquantes or cotisations_manquantes or nbre_sondages_manquants %}
         <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap mb-3">

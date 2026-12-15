@@ -50,6 +50,11 @@ def Generer_taches():
     logger.debug("%s : Lancement de la génération des tâches récurrentes..." % datetime.datetime.now())
     call_command("generation_taches")
 
+def Verification_fiches():
+    """ Campagne de vérification des fiches par les familles avant le début des séjours """
+    logger.debug("%s : Lancement de la vérification des fiches..." % datetime.datetime.now())
+    call_command("verification_fiches")
+
 def Purge_mdp_expires():
     logger.debug("%s : Purge des mots de passe expirés..." % datetime.datetime.now())
     call_command("purge_mdp_expires")

@@ -1314,6 +1314,8 @@ class Activite(models.Model):
     maitrise = models.BooleanField(verbose_name="Activité avec équipe encadrante", default=True, help_text="Cochez cette case si l'équipe encadrante doit s'inscrire à votre activité")
     actif = models.BooleanField(verbose_name="Activité active", default=True, help_text="")
     date_traitements_visibles = models.DateTimeField(verbose_name="Date à partir de laquelle les traitements sont visibles", blank=True, null=True, help_text="Saisissez une date pour que les traitements soient visibles sur le portail à partir de cette date. Par défaut, les traitements sont visibles dès leur création.")
+    verification_auto = models.BooleanField(verbose_name="Demandes de vérification automatiques", default=True,
+                                            help_text="Cochez pour que la demande de vérification des fiches et ses relances partent toutes seules avant le début de l'activité. Décochez pour les déclencher à la main depuis l'écran des demandes de vérification.")
     objects = ActifManager()
     objects_all = models.Manager()
 
@@ -2191,6 +2193,11 @@ class Inscription(models.Model):
     statut = models.CharField(verbose_name="Statut", max_length=100, choices=statut_choix, default="ok")
     internet_reservations = models.BooleanField(verbose_name="Autoriser les réservations sur le portail", default=True)
     besoin_certification = models.BooleanField(verbose_name="Besoin de certification", default=False)
+    # Suivi de la campagne de vérification des fiches : sans cette trace, rien n'empêchait
+    # d'envoyer plusieurs relances le même jour à la même famille.
+    verification_demandee_le = models.DateTimeField(verbose_name="Demande de vérification envoyée le", blank=True, null=True)
+    verification_derniere_relance = models.DateTimeField(verbose_name="Dernière relance envoyée le", blank=True, null=True)
+    verification_nbre_relances = models.IntegerField(verbose_name="Nombre de relances envoyées", default=0)
 
     class Meta:
         db_table = 'inscriptions'

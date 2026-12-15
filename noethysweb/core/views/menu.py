@@ -57,6 +57,7 @@ def GetMenuPrincipal(organisateur=None, user=None):
     # menu_renseignements.Add(code="types_sieste_liste", titre="Types de sieste", icone="file-text-o")
     # menu_renseignements.Add(code="types_regimes_alimentaires_liste", titre="Types de régimes alimentaires", icone="file-text-o")
     menu_renseignements.Add(code="types_maladies_liste", titre="Types de maladies", icone="file-text-o")
+    menu_renseignements.Add(code="verification_fiches_parametres", titre="Demandes de vérification des fiches", icone="file-text-o", staff_only=True, compatible_demo=False)
 
     #menu_renseignements.Add(code="medecins_liste", titre="Médecins", icone="file-text-o")
     # menu_renseignements.Add(code="assureurs_liste", titre="Assureurs", icone="file-text-o")

@@ -123,6 +123,7 @@ DATABASES = {
 #     ("45 23 * * *", "noethysweb.cron.Traiter_attentes", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour traiter les réservations en attente
 #     ("50 23 * * *", "noethysweb.cron.Corriger_anomalies", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour corriger les anomalies
 #     ("00 03 * * *", "noethysweb.cron.Generer_taches", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour générer les tâches récurrentes
+#     ("30 07 * * *", "noethysweb.cron.Verification_fiches", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour demander aux familles de vérifier leurs fiches avant les séjours
 # ]
 
 #########################################################################################

@@ -26,7 +26,7 @@ from parametrage.views import organisateur, structures, \
     categories_produits, produits, produits_tarifs, postes_analytiques, comptes_comptables, categories_comptables, tiers, budgets, \
     types_qualifications_collaborateurs, types_pieces_collaborateurs, types_evenements_collaborateurs, types_postes_collaborateurs, \
     modeles_plannings_collaborateurs, groupes_collaborateurs, modeles_aides, transports, compagnies, lignes, lieux, arrets, modeles_impressions, \
-    modeles_word, releves_bancaires, sondages, questions_standards, types_allergies, types_dispmed, types_deduction, config_paiement, config_paiement_stripe, config_registre, \
+    modeles_word, releves_bancaires, sondages, questions_standards, verification_fiches, types_allergies, types_dispmed, types_deduction, config_paiement, config_paiement_stripe, config_registre, \
     registre_personnel_fonctions, registre_personnel_qualifications, baremes_urssaf
 
 
@@ -566,6 +566,7 @@ urlpatterns = [
 
     # Portail
     path('parametrage/portail_parametres/modifier', portail_parametres.Modifier.as_view(), name='portail_parametres_modifier'),
+    path('parametrage/verification_fiches/modifier', verification_fiches.Modifier.as_view(), name='verification_fiches_parametres'),
     path('parametrage/portail_parametres_renseignements/modifier', portail_parametres_renseignements.Modifier.as_view(), name='portail_parametres_renseignements_modifier'),
 
     # Types de consentements
