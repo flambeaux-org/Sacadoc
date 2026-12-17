@@ -14,7 +14,7 @@ from individus.views import liste_pieces_manquantes, liste_pieces_fournies, list
                             edition_contacts, edition_renseignements, edition_informations, liste_photos_manquantes, recherche_avancee, inscriptions_modifier, \
                             liste_titulaires_helios, inscriptions_activite_liste, effacer_familles, liste_transports, liste_progtransports, inscriptions_changer_groupe, \
                             abonnes_listes_diffusion, abonnes_listes_diffusion_ajouter, liste_mails, imprimer_liste_inscrits, sondages_reponses, telecharger_plusieurs, famille_attestations, \
-                            liste_questionnaires_individus_modif,demande_approbation, suivi_administratif, liste_questionnaires_individus_modif_valid, liste_allergies, liste_dispmed, inscriptions_activite_lot, registre_presence
+                            liste_questionnaires_individus_modif,demande_approbation, suivi_administratif, liste_questionnaires_individus_modif_valid, liste_allergies, liste_dispmed, inscriptions_activite_lot, registre_presence, registre_personnel
 from fiche_individu.views import individu_inscriptions
 from individus.views.demande_approbation import EnvoyerDemandeIndividuelle  # adaptez le chemin d'import
 
@@ -38,6 +38,15 @@ urlpatterns = [
 
     path('individus/registre_presence', registre_presence.Liste.as_view(), name='registre_presence'),
     path('individus/registre_presence/<int:pk>', registre_presence.Liste.as_view(), name='registre_presence_edit'),
+
+    # Registre du personnel : un registre par activité
+    path('individus/registre_personnel/liste', registre_personnel.Liste.as_view(), name='registre_personnel'),
+    path('individus/registre_personnel/liste/<int:categorie>', registre_personnel.Liste.as_view(), name='registre_personnel'),
+    path('individus/registre_personnel/<int:categorie>/rechercher', registre_personnel.Rechercher.as_view(), name='registre_personnel_rechercher'),
+    path('individus/registre_personnel/<int:categorie>/ajouter', registre_personnel.Ajouter.as_view(), name='registre_personnel_ajouter'),
+    path('individus/registre_personnel/<int:categorie>/modifier/<int:pk>', registre_personnel.Modifier.as_view(), name='registre_personnel_modifier'),
+    path('individus/registre_personnel/<int:categorie>/supprimer/<int:pk>', registre_personnel.Supprimer.as_view(), name='registre_personnel_supprimer'),
+    path('individus/registre_personnel/<int:categorie>/pdf', registre_personnel.Generer_pdf.as_view(), name='registre_personnel_pdf'),
 
     # Inscriptions
     path('individus/inscriptions', inscriptions_liste.Liste.as_view(), name='inscriptions_liste'),

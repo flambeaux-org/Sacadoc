@@ -31,6 +31,9 @@ class Formulaire(FormulaireBase, forms.Form):
         required=True,
         label="Mode de règlement"
     )
+    # Identifie la régularisation à modifier. Vide = création d'une nouvelle : sans ce
+    # champ, la vue devait deviner d'après (personne, compte) et écrasait la précédente.
+    regul_id = forms.IntegerField(required=False, widget=forms.HiddenInput())
     def __init__(self, *args, **kwargs):
         super(Formulaire, self).__init__(*args, **kwargs)
         self.helper = FormHelper()
@@ -45,18 +48,21 @@ class Formulaire(FormulaireBase, forms.Form):
             regul_avance=False,
             remb_avance__in=[None, 0]
         )
+        # Modes communs à toutes les structures + ceux de la structure de l'utilisateur
+        self.fields['mode_id'].queryset = ModeReglement.Get_accessibles(self.request.user)
         self.fields['operations'].label_from_instance = self.label_from_instance
         self.fields['date'].initial = datetime.date.today()
 
         self.helper.layout = Layout(
-            Commandes(annuler_url="{% url 'operations_tresorerie_liste' %}", enregistrer=False, ajouter=False,
+            Commandes(annuler_url="{{ view.get_success_url }}", enregistrer=False, ajouter=False,
                       commandes_principales=[HTML(
                           """<a type='button' class="btn btn-primary margin-r-5" onclick="exporter()" title="Valider la régularisation"><i class=' margin-r-5'></i>Valider la régularisation</a>"""),
                       ]),
             Field("date"),
             HTML(                "<div id='total_operations' style='margin-bottom:20px; font-weight:bold; text-align:center;'>Montant total : 0,00 €</div>"),
             Field("operations"),
-            Field("mode_id")
+            Field("mode_id"),
+            Field("regul_id"),
         )
 
     @staticmethod
@@ -66,4 +72,4 @@ class Formulaire(FormulaireBase, forms.Form):
         montant = instance.montant if instance.montant is not None else 0.0
         type_str = instance.type  # "credit" ou "debit"
         montant_str = utils_texte.Formate_montant(montant)
-        return f"{instance.libelle} payé par {avance_nom} le {date_str} - {montant_str} € ({type_str})"
+        return f"{instance.libelle} payé par {avance_nom} le {date_str} - {montant_str} ({type_str})"

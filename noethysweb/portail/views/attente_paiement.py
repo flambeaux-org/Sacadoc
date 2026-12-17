@@ -236,6 +236,7 @@ class View(DjangoBaseView):
                 montant=montant,
                 compte=compte,
                 mode_id=6,
+                reglement=reglement,
                 num_piece=str(reglement.pk),
                 ref_piece=str(piece_id)[:20],
                 regul_avance=False,
