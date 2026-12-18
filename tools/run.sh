@@ -1,18 +1,18 @@
 #!/bin/bash
+# Point d'entrée du conteneur : publie les fichiers statiques, applique les migrations, lance gunicorn.
+set -euo pipefail
 
-set -eu
+: "${SACADOC_STATIC_ROOT:?SACADOC_STATIC_ROOT doit pointer vers le volume des fichiers statiques}"
 
-# collectstatic Should be done during build
-# Check STATIC_ROOT does not ends with a slash
-if [[ "${STATIC_ROOT}" == */ ]]; then
-    echo "Error: STATIC_ROOT should not ends with a slash"
-    exit 1
-fi
+cd /app/noethysweb
 
-rm -rf "${STATIC_ROOT}/"*
-cp -a noethysweb/static/. "${STATIC_ROOT}/"
+# Fichiers statiques collectés au build -> volume servi par le WAF.
+# Pas de suppression : les anciens fichiers hashés restent disponibles pour les pages en cache.
+cp -a /app/static-build/. "${SACADOC_STATIC_ROOT}/"
+# Page d'erreur servie par nginx quand l'application ne répond pas : suit les versions de Sacadoc
+cp /app/server_error.html "${SACADOC_STATIC_ROOT}/server_error.html"
 
-uv run noethysweb/manage.py migrate --noinput
-uv run noethysweb/manage.py update_permissions
+python manage.py migrate --noinput
+python manage.py update_permissions
 
-exec uv run gunicorn
+exec gunicorn -c gunicorn.conf.py

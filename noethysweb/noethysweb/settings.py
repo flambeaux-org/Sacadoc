@@ -251,7 +251,7 @@ LOGGING = {
             'filters': ['request_uid'],
             'class': 'logging.handlers.RotatingFileHandler',
             'formatter': 'complet',
-            'filename': os.path.join(BASE_DIR, '..', 'debug.log'),
+            'filename': os.environ.get('DEBUG_LOG_FILE', default=os.path.join(BASE_DIR, '..', 'debug.log')),
             'backupCount': 10,
             'maxBytes': 5242880, # 5*1024*1024 bytes (5MB)
         },
@@ -329,8 +329,29 @@ TURNSTILE_ENABLE = False
 # Chargement des settings de production
 try:
     from .settings_production import *
-except:
+except ImportError as err:
+    # Dans le conteneur, settings_production.py est monté par l'hôte : son absence est une erreur
+    # (sinon l'application démarrerait avec la SECRET_KEY de développement)
+    if os.environ.get("SACADOC_REQUIRE_PRODUCTION_SETTINGS") == "1":
+        raise
     print("Settings en production non trouvés : Utilisation des settings par défaut.")
+
+# Surcharges par variables d'environnement, définies par le conteneur (prioritaires sur settings_production)
+if os.environ.get("DATABASE_PATH"):
+    DATABASES["default"]["NAME"] = os.environ["DATABASE_PATH"]
+if os.environ.get("SACADOC_MEDIA_ROOT"):
+    MEDIA_ROOT = os.environ["SACADOC_MEDIA_ROOT"]
+if os.environ.get("SACADOC_STATIC_ROOT"):
+    STATIC_ROOT = os.environ["SACADOC_STATIC_ROOT"]
+# Backend imposé à TOUS les envois d'emails, quelle que soit l'adresse d'expédition configurée en base
+# (ex. "django.core.mail.backends.filebased.EmailBackend" sur une instance de test avec des données réelles).
+# Voir core/apps.py.
+SACADOC_FORCE_EMAIL_BACKEND = os.environ.get("SACADOC_FORCE_EMAIL_BACKEND")
+if SACADOC_FORCE_EMAIL_BACKEND:
+    EMAIL_BACKEND = SACADOC_FORCE_EMAIL_BACKEND
+    EMAIL_FILE_PATH = os.environ.get("SACADOC_EMAIL_FILE_PATH", os.path.join(os.path.dirname(MEDIA_ROOT), "emails"))
+# Répertoire partagé avec l'agent de mise à jour de l'hôte (voir outils/utils/utils_update.py)
+SACADOC_UPDATE_CONTROL_DIR = os.environ.get("SACADOC_UPDATE_CONTROL_DIR")
 
 # Intégration des plugins
 for nom_plugin in PLUGINS:

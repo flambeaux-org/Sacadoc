@@ -3,333 +3,176 @@
 #  Noethysweb, application de gestion multi-activités.
 #  Distribué sous licence GNU GPL.
 
-import logging, os, datetime, codecs, zipfile, requests, subprocess, glob
+"""Mise à jour de l'application.
+
+Les versions sont publiées sous forme de releases GitHub (le message du tag sert de changelog)
+et d'images de conteneur construites par la CI. L'application ne se met pas à jour elle-même :
+elle dépose une demande (request.json) dans un répertoire partagé avec l'hôte
+(settings.SACADOC_UPDATE_CONTROL_DIR). Un agent de l'hôte télécharge l'image, sauvegarde la base,
+redémarre le conteneur, revient en arrière en cas d'échec, et écrit le résultat dans status.json.
+"""
+
+import datetime
+import json
+import logging
+import os
+import tempfile
+
+import requests
+from django.conf import settings
+from django.core.cache import cache
+from django.utils.html import format_html, format_html_join
+
+from noethysweb import version
 
 logger = logging.getLogger(__name__)
 
-from noethysweb import version
-from django.core.management import call_command
-from django.conf import settings
-from django.core.cache import cache
-from django.utils.html import format_html_join
+RELEASES_URL = "https://api.github.com/repos/flambeaux-org/Sacadoc/releases?per_page=30"
+CACHE_KEY_RELEASES = "sacadoc_releases"
+CACHE_TIMEOUT_RELEASES = 60 * 60
+CACHE_TIMEOUT_ERREUR = 5 * 60
 
-# TODO : voir pour les version si on veut un changelog ou si c'est les releases github, passer en notation de date direct ou pas 2026.03.23 (ou 2026.03.23-1)
-# utiliser une action pour créer la release ou la faire à la main et que l'action ajoute le n° de version lors du build
-# ou alors, c'est le système d'update qui ajout le n° de version dans un fichier au moment de la maj
+REQUEST_FILE = "request.json"
+PROCESSING_FILE = "processing.json"
+STATUS_FILE = "status.json"
+
+
+def _fetch_releases():
+    """Renvoie la liste des releases publiées (les plus récentes d'abord), ou None si GitHub est injoignable."""
+    releases = cache.get(CACHE_KEY_RELEASES)
+    if releases is not None:
+        return releases or None
+
+    logger.debug("Récupération des releases sur GitHub...")
+    try:
+        r = requests.get(RELEASES_URL, timeout=10, headers={"Accept": "application/vnd.github+json"})
+        r.raise_for_status()
+        releases = [release for release in r.json() if not release.get("draft") and not release.get("prerelease")]
+    except (requests.exceptions.RequestException, ValueError) as err:
+        logger.debug("Les releases n'ont pas pu être récupérées : %s", err)
+        # Mémorise l'échec un court instant pour ne pas ralentir chaque page
+        cache.set(CACHE_KEY_RELEASES, [], timeout=CACHE_TIMEOUT_ERREUR)
+        return None
+
+    cache.set(CACHE_KEY_RELEASES, releases, timeout=CACHE_TIMEOUT_RELEASES)
+    return releases
+
+
+def _check_release(release, version_actuelle=None):
+    """Renvoie le tag de la release s'il est plus récent que la version actuelle, sinon None."""
+    version_actuelle = version_actuelle or version.VERSION
+    tuple_online = version.GetVersionTuple(release.get("tag_name", ""))
+    tuple_actuelle = version.GetVersionTuple(version_actuelle)
+    if tuple_online is None or tuple_actuelle is None:
+        return None
+    if tuple_online <= tuple_actuelle:
+        return None
+    return release["tag_name"]
+
+
+def search_update():
+    """Renvoie le numéro de la version la plus récente si elle est plus récente que la version actuelle, sinon None."""
+    if version.IsDevVersion():
+        logger.debug("Version de développement, pas de recherche de mise à jour.")
+        return None
+
+    releases = _fetch_releases()
+    if not releases:
+        return None
+
+    nouvelles = [release for release in releases if _check_release(release)]
+    if not nouvelles:
+        return None
+    return max(nouvelles, key=lambda release: version.GetVersionTuple(release["tag_name"]))["tag_name"]
 
 
 def Get_update_for_accueil(request=None):
-    """Recherche si une nouvelle version est disponible"""
-    key_cache = "last_check_update"
-    version_cache = cache.get(key_cache)
-    if version_cache:
-        nouvelle_version = version_cache["nouvelle_version"]
-    if not version_cache:
-        nouvelle_version = search_update()
-        cache.set(key_cache, {"nouvelle_version": nouvelle_version}, timeout=60 * 60)
-    return nouvelle_version
-
-def _check_release(release):
-    version_online_tuple = version.GetVersionTuple(release["tag_name"])
-    logger.debug("version disponible =" + release["tag_name"])
-
-    # Lecture version actuelle
-    version_actuelle_txt = version.VERSION
-    version_actuelle_tuple = version.GetVersionTuple(version_actuelle_txt)
-    logger.debug("version actuelle =" + version_actuelle_txt)
-
-    # Comparaison des versions
-    if version_online_tuple <= version_actuelle_tuple:
-        logger.debug("Pas de nouvelle version disponible")
-        return
-
-    return release["tag_name"]
-
-def search_update():
-    """Recherche une nouvelle version de l'application sur GitHub et retourne son numéro de version si elle est plus récente que la version actuelle."""
-    if version.VERSION == "0.0.0":
-        logger.debug("Version de développement, pas de recherche de mise à jour.")
-        return
-
-    logger.debug("Récupération de la dernière version...")
-    try:
-        r = requests.get("https://api.github.com/repos/flambeaux-org/Sacadoc/releases/latest", timeout=10)
-        r.raise_for_status()
-    except requests.exceptions.RequestException:
-        logger.debug("La version n'a pas pu être récupérée.")
-        return
-
-    release = r.json()
-    return _check_release(release)
+    """Recherche si une nouvelle version est disponible (résultat mis en cache)."""
+    return search_update()
 
 
 def get_changelog():
-    """Récupère le changelog des 30 dernières versions et le tag de la dernière version si elle est plus récente que la courante."""
-    logger.debug("Récupération du changelog des 30 dernières versions...")
-    try:
-        r = requests.get("https://api.github.com/repos/flambeaux-org/Sacadoc/releases?per_page=30", timeout=10)
-        r.raise_for_status()
-    except requests.exceptions.RequestException:
-        logger.debug("Le changelog n'a pas pu être récupéré.")
-        return
-    releases = r.json()
-    changelog = ""
-    for release in releases:
-        changelog += f"Version {release['tag_name']} - {release['published_at']} - {release['author']['login']}\n{release['body']}\n\n"
+    """Renvoie (nouvelle_version, changelog) : le changelog est construit à partir du texte des releases."""
+    releases = _fetch_releases()
+    if not releases:
+        return None, format_html("{}", "Le changelog n'a pas pu être récupéré sur GitHub.")
 
     changelog = format_html_join(
-        "\n\n", "<a href='{}' target='_blank'>Version {}</a> - {} - {}\n{}", ((release["html_url"], release["tag_name"], release["published_at"], release["author"]["login"], release["body"]) for release in releases))
-
-    latest_version = _check_release(releases[0])
-    return latest_version, changelog
-
-
-def backup_database():
-    """Crée une sauvegarde de la base de données avec un timestamp dans le nom en utilisant la commande SQLite backup."""
-    # Récupération du chemin de la base de données
-    databases = settings.DATABASES
-    if "default" not in databases:
-        logger.debug("Aucune base de données 'default' trouvée.")
-        return False
-
-    db_config = databases["default"]
-
-    # On ne fait la sauvegarde que pour SQLite
-    if db_config.get("ENGINE") != "django.db.backends.sqlite3":
-        logger.debug("La sauvegarde automatique n'est supportée que pour SQLite.")
-        return False
-
-    db_path = db_config.get("NAME")
-    if not db_path or not os.path.isfile(db_path):
-        logger.debug(f"Fichier de base de données non trouvé: {db_path}")
-        return False
-
-    # Création du nom de fichier avec timestamp
-    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    db_dir = os.path.dirname(db_path)
-    db_filename = os.path.basename(db_path)
-    db_name, db_ext = os.path.splitext(db_filename)
-    backup_filename = f"{db_name}_backup_{timestamp}{db_ext}"
-    backup_path = os.path.join(db_dir, backup_filename)
-
-    try:
-        logger.debug(
-            f"Sauvegarde de la base de données avec SQLite backup: {db_path} -> {backup_path}"
-        )
-
-        # Utilisation de la commande backup de SQLite via CLI
-        # Exécution de: sqlite3 db_path ".backup backup_path"
-        result = subprocess.run(
-            ["sqlite3", db_path, f".backup {backup_path}"],
-            capture_output=True,
-            text=True,
-            timeout=300,  # 5 minutes timeout
-        )
-
-        if result.returncode != 0:
-            logger.error(f"Erreur lors de la sauvegarde SQLite: {result.stderr}")
-            return False
-
-        logger.debug("Sauvegarde de la base de données terminée avec succès.")
-
-        # Nettoyage: garder seulement les 5 derniers backups
-        cleanup_old_backups(db_dir, db_name, db_ext)
-
-        return backup_path
-    except subprocess.TimeoutExpired:
-        logger.error(
-            "La sauvegarde de la base de données a dépassé le délai d'attente (5 minutes)."
-        )
-        return False
-    except FileNotFoundError:
-        logger.error(
-            "La commande sqlite3 n'a pas été trouvée. Assurez-vous que SQLite est installé."
-        )
-        return False
-    except Exception as err:
-        logger.error(f"Erreur lors de la sauvegarde de la base de données: {err}")
-        return False
-
-
-def cleanup_old_backups(db_dir, db_name, db_ext, max_backups=5):
-    """Supprime les anciens backups en ne gardant que les max_backups plus récents."""
-    try:
-        # Recherche tous les fichiers de backup
-        pattern = os.path.join(db_dir, f"{db_name}_backup_*{db_ext}")
-        backup_files = glob.glob(pattern)
-
-        if len(backup_files) <= max_backups:
-            logger.debug(
-                f"Nombre de backups ({len(backup_files)}) <= {max_backups}, pas de nettoyage nécessaire."
+        "\n\n",
+        "<a href='{}' target='_blank' rel='noopener'>Version {}</a> - {}\n{}",
+        (
+            (
+                release.get("html_url", ""),
+                release.get("tag_name", ""),
+                (release.get("published_at") or "")[:10],
+                (release.get("body") or "").strip(),
             )
-            return
-
-        # Trier par date de modification (du plus ancien au plus récent)
-        backup_files.sort(key=os.path.getmtime)
-
-        # Supprimer les plus anciens pour ne garder que max_backups
-        files_to_delete = backup_files[:-max_backups]
-
-        for file_path in files_to_delete:
-            logger.debug(f"Suppression de l'ancien backup: {file_path}")
-            os.remove(file_path)
-
-        logger.debug(
-            f"Nettoyage terminé. {len(files_to_delete)} backup(s) supprimé(s)."
-        )
-    except Exception as err:
-        logger.error(f"Erreur lors du nettoyage des anciens backups: {err}")
-
-
-def _manual_update():
-    # Recherche une version disponible
-    try:
-        r = requests.get("https://api.github.com/repos/flambeaux-org/Sacadoc/releases/latest", timeout=10)
-        r.raise_for_status()
-    except requests.exceptions.RequestException:
-        logger.debug("La version n'a pas pu être récupérée.")
-        return
-
-    release = r.json()
-    latest_version = _check_release(release)
-    if not latest_version:
-        return False
-
-    # Téléchargement du zip
-    rep_temp = os.path.join(settings.MEDIA_ROOT, "temp")
-    if not os.path.isdir(rep_temp):
-        os.mkdir(rep_temp)
-    chemin_fichier = os.path.join(rep_temp, f"Sacadoc-{latest_version}.zip")
-
-    try:
-        logger.debug("Telechargement de la version %s..." % latest_version)
-        r = requests.get(release["zipball_url"], allow_redirects=True, timeout=30, stream=True)
-        r.raise_for_status()
-
-        with open(chemin_fichier, "wb") as f:
-            for chunk in r.iter_content(chunk_size=1024*1024): # 1M chunks
-                f.write(chunk)
-    except Exception as err:
-        logger.debug(
-            "La nouvelle version '%s' n'a pas pu etre telechargee." % latest_version
-        )
-        logger.debug(err)
-        return False
-
-    # Backup de la db
-    logger.debug("Sauvegarde de la base de données avant mise à jour...")
-    backup_result = backup_database()
-    if backup_result:
-        logger.debug(f"Sauvegarde créée: {backup_result}")
-    else:
-        logger.warning(
-            "La sauvegarde de la base de données a échoué ou n'est pas supportée."
-        )
-
-    # Dezippage
-    logger.debug("Dezippage du zip...")
-    zfile = zipfile.ZipFile(chemin_fichier, "r")
-    liste_fichiers = zfile.namelist()
-
-    # Remplacement des fichiers
-    prefixe = f"Sacadoc-{latest_version}/noethysweb/"
-    chemin_dest = os.path.join(settings.BASE_DIR, "")
-
-    logger.debug("Installation des nouveaux fichiers...")
-    for i in liste_fichiers:
-        d = i.replace(prefixe, "")
-        if len(d) > 1 and not d.startswith(f"Sacadoc-{latest_version}"):
-            if i.endswith("/"):
-                os.makedirs(os.path.join(chemin_dest, d), exist_ok=True)
-
-            else:
-                os.makedirs(os.path.join(chemin_dest, os.path.dirname(d)), exist_ok=True)
-                nom_fichier_temp = os.path.join(chemin_dest, d)
-
-                # Remplace le dossier s'il existe déjà pour mettre un fichier à la place
-                if os.path.isdir(nom_fichier_temp):
-                    os.rmdir(nom_fichier_temp)
-
-                data = zfile.read(i)
-                with open(nom_fichier_temp, "wb") as fp:
-                    fp.write(data)
-
-    zfile.close()
-    os.remove(chemin_fichier)
-    logger.debug("Installation terminee.")
-
-
-    # AutoReloadWSGI
-    logger.debug("AutoReloadWSGI...")
-    AutoReloadWSGI()
-
-    # Mise à jour du répertoire Static
-    logger.debug("Collectstatic...")
-    call_command("collectstatic", verbosity=0, interactive=False)
-
-    # Mise à jour de la DB
-    logger.debug("Migration DB...")
-    call_command("migrate")
-
-    # Mise à jour des permissions
-    logger.debug("Mise à jour des permissions...")
-    call_command("update_permissions")
-
-    logger.debug("Mise a jour terminee.")
-    return True
-
-def _nanny_update():
-    latest_version = search_update()
-    if not latest_version:
-        return False
-
-    try:
-        with open(settings.NANNY_PIPE, "w") as f:
-            f.write(f"update {latest_version}")
-    except Exception as err:
-        logger.error(f"Erreur lors de l'envoi de la commande de mise à jour à Nanny: {err}")
-        return False
-
-def Update():
-    if settings.UPDATE_USING_NANNY:
-        return _nanny_update()
-    return _manual_update()
-
-
-def AutoReloadWSGI():
-    """Reload le serveur en envoyant un SIGHUP à gunicorn ou en modifiant le fichier wsgi.py."""
-    if (
-        hasattr(settings, "GUNICORN_PIDFILE")
-        and settings.GUNICORN_PIDFILE
-        and os.path.isfile(settings.GUNICORN_PIDFILE)
-    ):
-        with open(settings.GUNICORN_PIDFILE) as pidfile:
-            gunicorn_pid = int(pidfile.read())
-        import signal
-
-        logger.debug(f"Envoi de SIGHUP à {gunicorn_pid} pour reload le code")
-        try:
-            os.kill(gunicorn_pid, signal.SIGHUP)
-        except ProcessLookupError:
-            pass
-        else:
-            return
-
-    nom_fichier = os.path.join(settings.BASE_DIR, "noethysweb/wsgi.py")
-    # Lecture du fichier
-    with open(nom_fichier, "r") as fichier_wsgi:
-        liste_lignes_wsgi = fichier_wsgi.readlines()
-
-    # Modification du fichier
-    logger.debug(
-        f"Modification de {nom_fichier} pour que l'autoreload du serveur reload le code"
+            for release in releases
+        ),
     )
-    with codecs.open(nom_fichier, "w") as fichier_wsgi:
-        for ligne in liste_lignes_wsgi:
-            if ligne.startswith("# lastupdate"):
-                ligne = "# lastupdate = %s" % datetime.datetime.now()
-            fichier_wsgi.write(ligne)
+    return search_update(), changelog
 
 
-if __name__ == "__main__":
-    Update()
+def get_control_dir():
+    return getattr(settings, "SACADOC_UPDATE_CONTROL_DIR", None)
+
+
+def get_update_status():
+    """Renvoie l'état de la dernière mise à jour, d'après les fichiers du répertoire de contrôle.
+
+    state vaut : pending (demande déposée), running, success, rolled_back ou failed.
+    """
+    control_dir = get_control_dir()
+    if not control_dir:
+        return None
+
+    if os.path.exists(os.path.join(control_dir, REQUEST_FILE)):
+        return {"state": "pending"}
+
+    try:
+        with open(os.path.join(control_dir, STATUS_FILE), encoding="utf-8") as fichier:
+            status = json.load(fichier)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as err:
+        logger.warning("Fichier de statut de mise à jour illisible : %s", err)
+        return None
+    return status if isinstance(status, dict) else None
+
+
+def is_update_in_progress():
+    status = get_update_status()
+    return bool(status and status.get("state") in ("pending", "running"))
+
+
+def Update(utilisateur=None):
+    """Demande à l'hôte d'installer la dernière version. Renvoie (succès, message)."""
+    control_dir = get_control_dir()
+    if not control_dir:
+        return False, "La mise à jour depuis l'application n'est pas disponible sur cette installation."
+
+    if is_update_in_progress():
+        return False, "Une mise à jour est déjà en cours."
+
+    nouvelle_version = search_update()
+    if not nouvelle_version:
+        return False, "Aucune nouvelle version disponible."
+
+    demande = {
+        "version": nouvelle_version,
+        "requested_by": str(utilisateur) if utilisateur else None,
+        "requested_at": datetime.datetime.now().isoformat(timespec="seconds"),
+    }
+
+    # Écriture atomique : l'agent de l'hôte ne doit jamais lire un fichier à moitié écrit
+    try:
+        fd, chemin_tmp = tempfile.mkstemp(dir=control_dir, prefix=".request-", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fichier:
+            json.dump(demande, fichier)
+        os.replace(chemin_tmp, os.path.join(control_dir, REQUEST_FILE))
+    except OSError as err:
+        logger.error("Impossible de déposer la demande de mise à jour : %s", err)
+        return False, "Impossible de demander la mise à jour."
+
+    logger.info("Mise à jour vers la version %s demandée par %s", nouvelle_version, demande["requested_by"])
+    return True, f"Mise à jour vers la version {nouvelle_version} demandée. L'application va redémarrer dans quelques instants."

@@ -1,96 +1,170 @@
 name: Build
 
+# Container image of Sacadoc, run on server1 (see flbx-ansible).
+# - pull request: build only, to check the Containerfile
+# - push on main: image ghcr.io/flambeaux-org/sacadoc:main (version 0.0.0, never offered as an update)
+# - push of a version tag (1.3.5.7.8, 2027.01.15, 2027.01.15-2): tests, image :<tag> + :latest,
+#   signature, then the GitHub release. The tag message becomes the release notes, which the
+#   application shows as its changelog. The release only appears once its image can be pulled.
+
 on:
   push:
-    branches: [ "main" ]
-    tags: [ "*.*.*.*.*", "*.*.*" ]
+    branches: ["main"]
+    tags: ["[0-9]*.[0-9]*.[0-9]*"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Use docker.io for Docker Hub if empty
-  REGISTRY: ghcr.io
-  # github.repository as <account>/<repo>
-  IMAGE_NAME: ${{ github.repository }}
+  IMAGE: ghcr.io/flambeaux-org/sacadoc
 
 jobs:
-  build:
-    name: Build and publish Container image
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Compute version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF_TYPE" != "tag" ]]; then
+            echo "version=0.0.0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Same format as VERSION_RE in noethysweb/noethysweb/version.py and the host update agent
+          if [[ ! "$REF_NAME" =~ ^[0-9]+(\.[0-9]+){1,4}(-[0-9]+)?$ ]]; then
+            echo "::error::Tag '$REF_NAME' is not a valid version (1.3.5.7.8, 2027.01.15 or 2027.01.15-2)"
+            exit 1
+          fi
+          echo "version=$REF_NAME" >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests
+    needs: version
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+      pull-requests: write
+
+  image:
+    name: Build and publish image
+    needs: [version, tests]
+    # tests is skipped outside of tags
+    if: ${{ !cancelled() && needs.version.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.tests.result) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-      # This is used to complete the identity challenge
-      # with sigstore/fulcio when running outside of PRs.
+      # Keyless signing with sigstore/fulcio
       id-token: write
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Write version to file
-        if: github.event_name != 'pull_request'
-        run: |
-          echo ${GITHUB_REF#refs/tags/}
-          sed -i "s/VERSION = \"0.0.0\"/VERSION = \"${GITHUB_REF#refs/tags/}\"/" noethysweb/noethysweb/version.py
-
-
-
-      # Install the cosign tool except on PR
-      # https://github.com/sigstore/cosign-installer
       - name: Install cosign
         if: github.event_name != 'pull_request'
         uses: sigstore/cosign-installer@v4.1.0
 
-      # Set up BuildKit Docker container builder to be able to build
-      # multi-platform images and export cache
-      # https://github.com/docker/setup-buildx-action
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      # Login against a Docker registry except on PR
-      # https://github.com/docker/login-action
-      - name: Log into registry ${{ env.REGISTRY }}
+      - name: Log into ghcr.io
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Extract metadata (tags, labels) for Docker
-      # https://github.com/docker/metadata-action
-      - name: Extract Docker metadata
+      - name: Extract image metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=ref,event=tag
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
 
-      # Build and push Docker image with Buildx (don't push on PR)
-      # https://github.com/docker/build-push-action
-      - name: Build and push Docker image
+      - name: Build and push image
         id: build-and-push
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: Containerfile
+          build-args: |
+            SACADOC_VERSION=${{ needs.version.outputs.version }}
           push: ${{ github.event_name != 'pull_request' }}
+          # Pull requests: keep the image locally for the smoke test
+          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Sign the resulting Docker image digest except on PRs.
-      # This will only write to the public Rekor transparency log when the Docker
-      # repository is public to avoid leaking data.  If you would like to publish
-      # transparency data even for private images, pass --force to cosign below.
-      # https://github.com/sigstore/cosign
-      - name: Sign the published Docker image
-        if: ${{ github.event_name != 'pull_request' }}
+      # Before signing: a tag whose image fails here gets no release, so it is never offered as an update
+      - name: Smoke test the image
         env:
-          # https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions#using-an-intermediate-environment-variable
+          IMAGE_REF: ${{ github.event_name == 'pull_request' && fromJSON(steps.meta.outputs.json).tags[0] || format('{0}@{1}', env.IMAGE, steps.build-and-push.outputs.digest) }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          docker run --rm "$IMAGE_REF" python -c "import cairo, MySQLdb, cv2, reportlab, pillow_heif; print('native libs ok')"
+          docker run --rm "$IMAGE_REF" sh -c 'test "$SACADOC_VERSION" = "'"$VERSION"'" && test -x /app/tools/run.sh && test -f /app/static-build/staticfiles.json'
+          docker run --rm -w /app/noethysweb "$IMAGE_REF" python manage.py check
+
+      # Writes to the public Rekor transparency log only for public images
+      - name: Sign the published image
+        if: github.event_name != 'pull_request'
+        env:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.build-and-push.outputs.digest }}
-        # This step uses the identity token to provision an ephemeral certificate
-        # against the sigstore community Fulcio instance.
         run: echo "${TAGS}" | xargs -I {} cosign sign --yes {}@${DIGEST}
+
+  release:
+    name: Publish GitHub release
+    needs: [version, image]
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.image.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists (created on GitHub): its text is kept as the changelog."
+            exit 0
+          fi
+
+          # actions/checkout replaces annotated tags by lightweight ones: fetch the real tag object
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+
+          if [[ "$(git cat-file -t "refs/tags/$TAG")" == "tag" ]]; then
+            # Annotated tag: its message is the changelog (signature removed)
+            git for-each-ref --format='%(contents)' "refs/tags/$TAG" \
+              | sed '/-----BEGIN PGP SIGNATURE-----/,$d; /-----BEGIN SSH SIGNATURE-----/,$d' > "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            echo "::warning::Lightweight tag: release notes generated from the merged pull requests"
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          fi
