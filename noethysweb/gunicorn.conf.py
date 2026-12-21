@@ -1,11 +1,13 @@
 import multiprocessing
+import os
 
 bind = "0.0.0.0:8012"
-pidfile = "../gunicorn.pid"
+pidfile = os.environ.get("GUNICORN_PIDFILE", "../gunicorn.pid")
 wsgi_app = "noethysweb.wsgi"
-preload_app = False  # Don't preload to allow SIGHUP to reload code
+preload_app = False
 limit_request_line = 8190
-workers = multiprocessing.cpu_count() * 2 + 1
+# WEB_CONCURRENCY : à fixer dans un conteneur, où cpu_count() renvoie les CPU de l'hôte et non la limite
+workers = int(os.environ.get("WEB_CONCURRENCY", multiprocessing.cpu_count() * 2 + 1))
 
 forwarded_allow_ips = "*"
 
