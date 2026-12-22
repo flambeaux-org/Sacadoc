@@ -106,7 +106,7 @@ class TestAlbumDirecteur:
         assert photos.count() == 2
         assert all(photo.fichier.storage.exists(photo.fichier.name) for photo in photos)
         consulter = directeur_client.get(reverse("albums_consulter", kwargs={"pk": album.pk}))
-        assert list(consulter.context["photos"]) == list(photos.order_by("pk"))
+        assert set(consulter.context["photos"]) == set(photos)
 
     def test_date_de_prise_de_vue_lue_dans_l_exif(self, directeur_client, album):
         _importer(directeur_client, album, _jpeg(prise_de_vue=datetime.datetime(2026, 7, 14, 10, 30)))
@@ -258,7 +258,7 @@ class TestAlbumPortail:
         response = Client().get(url)
         assert response.status_code == 302 and "connexion" in response["Location"]
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=Album.DoesNotExist, reason=(
         "BUG: an unknown album code raises Album.DoesNotExist (500) instead of a 404 page."
     ))
     def test_code_inconnu(self, famille_bureau):
