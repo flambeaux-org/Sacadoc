@@ -309,6 +309,7 @@ class TestReponseFamille:
         response = _portail(famille).post(
             reverse("portail_individu_questionnaire_modifier", kwargs={"idrattachement": ratt_autre[1].pk}), {})
         assert response.status_code in (302, 403)
+        assert not QuestionnaireReponse.objects.filter(individu=ratt_autre[1].individu).exists()
 
 
 # ---------------------------------------------------------------------------

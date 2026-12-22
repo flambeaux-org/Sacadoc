@@ -170,7 +170,10 @@ class TestListeConsultation:
         _repondre(famille_a, enfant_a, question, "Confidentiel")
 
         response = directeur_client.get(reverse("questionnaires_individus_liste", kwargs={"categorie": question.pk}))
-        assert response.status_code in (403, 404) or "Confidentiel" not in str(response.context["datatable"].lignes)
+        if response.status_code == 200:
+            assert "Confidentiel" not in str(response.context["datatable"].lignes)
+        else:
+            assert response.status_code in (302, 403, 404)
 
 
 # ---------------------------------------------------------------------------
