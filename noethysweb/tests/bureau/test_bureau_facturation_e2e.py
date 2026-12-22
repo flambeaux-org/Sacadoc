@@ -577,7 +577,7 @@ class TestListeDesFactures:
                                activites=str(autre_activite.pk), total=Decimal("30"))
         assert _liste_factures(directeur) == [facture]
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: Facture.activites is a text field ('3;5') filtered with activites__in=<activities>: an invoice "
         "covering two activities never matches and is missing from 'Liste des factures' (and from every list "
         "built the same way)."
@@ -587,6 +587,8 @@ class TestListeDesFactures:
         famille, _t, enfant = famille_bureau
         sejour = ActiviteFactory(structure=structure, nom="Séjour")
         _prestation(famille, sejour, Decimal("100"), individu=enfant, date=datetime.date(2026, 7, 10))
-        facture = _generer(directeur_client, [activite, sejour], modele_facture, [famille])[0]
+        factures = _generer(directeur_client, [activite, sejour], modele_facture, [famille])
+        assert isinstance(factures, list) and factures, "la génération doit réussir"
+        facture = factures[0]
         assert set(facture.activites.split(";")) == {str(activite.pk), str(sejour.pk)}
         assert _liste_factures(directeur) == [facture]
