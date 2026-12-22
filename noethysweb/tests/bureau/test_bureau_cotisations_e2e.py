@@ -215,7 +215,7 @@ class TestTypesAdhesions:
         second.refresh_from_db()
         assert second.defaut is True
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the delete page warns that the type is required by an activity (manytomany_associes) but the "
         "POST deletes it anyway: the activity silently stops requiring any membership."
     ))
@@ -226,7 +226,7 @@ class TestTypesAdhesions:
         directeur_client.post(reverse("types_cotisations_supprimer", args=[type_familial.pk]))
         assert activite.cotisations.filter(pk=type_familial.pk).exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (périmètre): the 'Structure' field of a membership type lists every structure, a director can "
         "attach a type to a structure he does not manage."
     ))
@@ -334,7 +334,7 @@ class TestUnitesAdhesions:
 
 @pytest.mark.django_db
 class TestExigenceActivite:
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: 'cotisations' is still in the fields of the Activité > Renseignements form but no longer in its "
         "layout. Saving the tab (e.g. to add a required document) posts no value and wipes the memberships "
         "required by the activity (set by the activity wizard)."
@@ -461,7 +461,7 @@ class TestSaisieAdhesion:
         assert "individu" in erreurs
         assert not Cotisation.objects.exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=KeyError, reason=(
         "BUG: Formulaire.clean() reads cleaned_data['type_cotisation'] without checking it is valid: submitting "
         "the form without a type (or with a type not allowed) crashes with KeyError (500) instead of showing "
         "'Ce champ est obligatoire'."
@@ -489,7 +489,7 @@ class TestSaisieAdhesion:
         form = directeur_client.get(reverse("famille_cotisations_ajouter", args=[famille.pk])).context["form"]
         assert form.fields["numero"].initial == "000043"
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the next card number is computed from the LAST membership only. A membership without card "
         "(no number) in between makes the numbering restart at 1, so card numbers get duplicated."
     ))
@@ -552,7 +552,7 @@ class TestSaisieAdhesion:
         assert not Cotisation.objects.exists()
         assert not Prestation.objects.exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: deleting a paid membership deletes its prestation, which cascades to the Ventilation: the payment "
         "is silently detached (the family shows a credit). Same issue as famille_prestations.Supprimer, reached "
         "here through Cotisation.delete()."
@@ -576,7 +576,7 @@ class TestSaisieAdhesion:
         assert Cotisation.objects.filter(pk=cotisation.pk).exists()
         assert "déjà incluse dans un dépôt" in response.content.decode()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the edit form keeps 'depot_cotisation' in its fields (fields='__all__') but no longer renders it. "
         "Saving a deposited membership (e.g. to fix a typo in the observations) posts no deposit and silently "
         "removes it from its deposit, whose quantity is not updated."
@@ -594,7 +594,7 @@ class TestSaisieAdhesion:
         assert cotisation.observations == "Payée en espèces"
         assert cotisation.depot_cotisation == depot
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (périmètre): the fiche famille list shows 'Accès interdit' instead of the actions for a membership "
         "of another structure's type, but the delete URL is not protected: the director can delete it."
     ))
@@ -724,7 +724,7 @@ class TestPortail:
         html = response.content.decode()
         assert "Adhésion 2026" in html and "000007" in html and enfant.prenom in html
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the portal 'Liste des dernières adhésions' shows prestation.label as title: a membership which "
         "is not billed (free membership) has an empty title. The director's lists fall back on "
         "'<type> - <unité>'."
@@ -830,7 +830,7 @@ class TestSaisieParLot:
         assert "cocher au moins un" in response.json()["erreur"]
         assert not Cotisation.objects.exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: for an individual type, the form's clean() stops at the (expected) 'individu' error before "
         "normalising the card fields: memberships created by batch get a card number and date even when "
         "'Carte d'adhérent > Créer' is unchecked (the hidden fields are still posted by the page)."
@@ -842,7 +842,7 @@ class TestSaisieParLot:
         cotisation = Cotisation.objects.get()
         assert (cotisation.numero, cotisation.date_creation_carte) == (None, None)
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=KeyError, reason=(
         "BUG: the batch form rejects a type of another structure (not in the director's types), but clean() "
         "then reads cleaned_data['type_cotisation'] unguarded: KeyError, 500 instead of the error message."
     ))
@@ -929,7 +929,7 @@ class TestDepots:
         directeur_client.post(reverse("depots_cotisations_supprimer", args=[depot.pk]))
         assert not DepotCotisations.objects.exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the selection page only lists memberships not deposited yet, but its POST accepts any id: a "
         "membership already in deposit A is moved to deposit B and A keeps its old quantity."
     ))
@@ -944,7 +944,7 @@ class TestDepots:
         assert premiere.depot_cotisation == depot_a
         assert depot_a.quantite == 1
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "À CONFIRMER: 'Verrouillage du dépôt' is only displayed (lock icon in the list); a locked deposit can "
         "still receive or lose memberships. Expected: a locked deposit is frozen."
     ))
@@ -998,7 +998,7 @@ class TestListeAdhesionsManquantes:
         autre_activite = ActiviteFactory(structure=structure, nom="Séjour")
         assert _liste_manquantes(directeur_client, [autre_activite]) == {}
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "À CONFIRMER: the director's list ignores the end of the inscriptions (the family page and the portal "
         "do not ask for a membership once the inscription is over), so last years' children stay listed forever."
     ))
@@ -1007,7 +1007,7 @@ class TestListeAdhesionsManquantes:
         Inscription.objects.filter(famille=famille).update(date_fin=datetime.date(2021, 6, 30))
         assert _liste_manquantes(directeur_client, [activite]) == {}
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (périmètre): the activity selection is not checked against the director's structures: posting "
         "another structure's activity lists its families and their missing memberships."
     ))
