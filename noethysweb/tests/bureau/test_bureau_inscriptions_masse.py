@@ -61,7 +61,7 @@ def _queryset(view_class, user, **kwargs):
 def camp(db, structure):
     """An activity of the director's structure: groups A and B, one tarif category, one 120 € tarif."""
     activite = ActiviteFactory(structure=structure, nom="Camp d'été", date_debut=datetime.date(2026, 7, 1),
-                               date_fin=datetime.date(2026, 12, 31))
+                               date_fin=datetime.date(2099, 12, 31))
     groupe_a = GroupeFactory(activite=activite, nom="Groupe A", ordre=1)
     groupe_b = GroupeFactory(activite=activite, nom="Groupe B", ordre=2)
     categorie = CategorieTarif.objects.create(activite=activite, nom="Normal")
