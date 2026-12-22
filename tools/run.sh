@@ -8,7 +8,10 @@ cd /app/noethysweb
 
 # Fichiers statiques collectés au build -> volume servi par le WAF.
 # Pas de suppression : les anciens fichiers hashés restent disponibles pour les pages en cache.
-cp -a /app/static-build/. "${SACADOC_STATIC_ROOT}/"
+# Pas de "cp -a" : il copierait aussi le label SELinux des fichiers de l'image, qui porte les catégories
+# MCS propres à ce conteneur, et le conteneur du WAF ne pourrait pas les lire. Les copies doivent garder
+# le label partagé que le montage :z donne au volume.
+cp -R --preserve=mode,timestamps /app/static-build/. "${SACADOC_STATIC_ROOT}/"
 # Page d'erreur servie par nginx quand l'application ne répond pas : suit les versions de Sacadoc
 cp /app/server_error.html "${SACADOC_STATIC_ROOT}/server_error.html"
 
