@@ -1,1 +1,25 @@
+# Contexte de build de l'image : uniquement ce qui est utile à l'exécution
+.git
+.github
+.vscode
+.idea
+.mypy_cache
+.pytest_cache
+**/__pycache__
+**/*.py[cod]
+venv*
+.venv
+.venv
+*.sqlite3*
+*.log
+*.log.*
+debug*.log*
+noethysweb/media
+noethysweb/static
+noethysweb/tests
+noethysweb/settings_production.py
+noethysweb/noethysweb/settings_production.py
+gunicorn.pid
+Containerfile
 .containerignore
+.dockerignore
