@@ -140,8 +140,6 @@ class TestConstructionFormulaire:
         assert sondage.code  # unique code used in the portal URL
 
     def test_page_de_construction(self, directeur_client, formulaire_complet):
-        import json
-
         sondage, questions = formulaire_complet
         response = directeur_client.get(reverse("sondages_consulter", kwargs={"pk": sondage.pk}))
         assert response.status_code == 200
@@ -203,8 +201,6 @@ class TestConstructionFormulaire:
         assert question.label == "Libellé corrigé"
 
     def test_reorganiser_les_questions(self, directeur_client, formulaire_complet):
-        import json
-
         sondage, questions = formulaire_complet
         q1, q2 = questions["bloc_texte"], questions["entier"]
         directeur_client.post(reverse("ajax_sondages_reorganiser"), {
@@ -317,7 +313,7 @@ class TestReponseFamille:
         assert repondant.date_modification is not None
         assert SondageReponse.objects.get(repondant=repondant, question=questions["entier"]).reponse == "4"
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: 'Réponses modifiables' unchecked is not enforced server-side: View_questions accepts "
         "a new POST and overwrites the answers already given."
     ))
@@ -326,7 +322,7 @@ class TestReponseFamille:
         sondage = _creer_formulaire(directeur_client, structure, titre="Inscription définitive", modifiable=False)
         question = _question(directeur_client, _ajouter_page(directeur_client, sondage), "entier")
         client = _portail(famille)
-        _repondre(client, sondage, enfant, {question: "3"})
+        assert _repondre(client, sondage, enfant, {question: "3"}).status_code == 302
         _repondre(client, sondage, enfant, {question: "99"})
         assert SondageReponse.objects.get(question=question).reponse == "3"
 
@@ -357,8 +353,9 @@ class TestReponseFamille:
         sondage, questions = formulaire_complet
         _u, _autre, ratt_autre = create_famille_complete(username="voisins")
         response = _repondre(_portail(famille), sondage, ratt_autre[1].individu, {questions["bloc_texte"]: "x"})
-        assert response.status_code in (302, 403)
-        assert not SondageRepondant.objects.filter(individu=ratt_autre[1].individu).exists()
+        assert response.status_code == 403
+        assert not SondageRepondant.objects.exists()
+        assert not SondageReponse.objects.exists()
 
 
 # ---------------------------------------------------------------------------
@@ -419,8 +416,6 @@ class TestConsultationDirecteur:
         assert response.context["repondant"] == repondant
 
     def test_tableau_et_export_csv(self, directeur_client, famille_bureau, formulaire_repondu):
-        import json
-
         famille, _t, enfant = famille_bureau
         sondage, questions, _r = formulaire_repondu
         url = reverse("sondages_reponses_tableau", kwargs={"idsondage": sondage.pk})
@@ -449,7 +444,7 @@ class TestConsultationDirecteur:
         coches = graphes[questions["liste_coches"].label]
         assert dict(zip(coches.labels, coches.valeurs)) == {"Piscine": 1, "Vélo": 0, "Escalade": 1}
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (directors are limited to their structures): Individus > Formulaires only lists my structures' "
         "formulaires, but the detail / table / CSV export of any formulaire opens by changing idsondage."
     ))
@@ -461,7 +456,7 @@ class TestConsultationDirecteur:
         response = directeur_client.get(url + "?export=csv")
         assert response.status_code in (403, 404)
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (directors are limited to their structures): the fiche famille 'Formulaires' tab lists the "
         "answers to every structure's formulaires, not only mine."
     ))
@@ -505,18 +500,19 @@ class TestSecuriteEcransReponses:
         assert Client().get(url).status_code == 302
         assert _portail(famille).get(url).status_code == 403
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (XSS): the 'Résumé' screen renders free-text answers with |safe: a family answer "
         "containing HTML runs JavaScript in the director's session."
     ))
     def test_resume_echappe_les_reponses(self, directeur_client, famille_bureau, formulaire_texte):
         famille, _t, enfant = famille_bureau
         sondage, question = formulaire_texte
-        _repondre(_portail(famille), sondage, enfant, {question: XSS})
-        html = directeur_client.get(reverse("sondages_reponses_resume", kwargs={"idsondage": sondage.pk})).content
-        assert XSS not in html.decode()
+        assert _repondre(_portail(famille), sondage, enfant, {question: XSS}).status_code == 302
+        response = directeur_client.get(reverse("sondages_reponses_resume", kwargs={"idsondage": sondage.pk}))
+        assert response.status_code == 200
+        assert XSS not in response.content.decode()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (XSS): the 'Tableau' screen injects the answers into a <script> block with "
         "mark_safe(json.dumps(...)), which does not escape '</script>': a family answer closes the "
         "script and runs its own JavaScript in the director's session."
@@ -524,9 +520,10 @@ class TestSecuriteEcransReponses:
     def test_tableau_echappe_les_reponses(self, directeur_client, famille_bureau, formulaire_texte):
         famille, _t, enfant = famille_bureau
         sondage, question = formulaire_texte
-        _repondre(_portail(famille), sondage, enfant, {question: XSS_SCRIPT})
-        html = directeur_client.get(reverse("sondages_reponses_tableau", kwargs={"idsondage": sondage.pk})).content
-        assert XSS_SCRIPT not in html.decode()
+        assert _repondre(_portail(famille), sondage, enfant, {question: XSS_SCRIPT}).status_code == 302
+        response = directeur_client.get(reverse("sondages_reponses_tableau", kwargs={"idsondage": sondage.pk}))
+        assert response.status_code == 200
+        assert XSS_SCRIPT not in response.content.decode()
 
     @pytest.mark.parametrize("vue", ["sondages_reponses_detail", "famille_voir_formulaire"])
     def test_detail_et_fiche_famille_echappent_les_reponses(self, directeur_client, famille_bureau,
@@ -608,7 +605,7 @@ class TestRelanceFormulaire:
         messages = [str(m) for m in directeur_client.get(reverse("sondages_liste")).context["messages"]]
         assert any("Adresses mail manquantes" in m and famille_b_.nom in m for m in messages)
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: for a formulaire per child (public='individu'), a family is excluded from the reminder as "
         "soon as ONE child answered; a sibling who has not answered is never reminded."
     ))
@@ -623,10 +620,10 @@ class TestRelanceFormulaire:
         InscriptionFactory(famille=famille_a, individu=cadet, activite=activite)
         sondage, question = formulaire_texte
         _repondre(_portail(famille_a), sondage, enfant_a, {question: "Aîné a répondu"})
-        _relancer_formulaire(directeur_client, sondage)
+        assert _relancer_formulaire(directeur_client, sondage).status_code == 200
         assert famille_a.pk in Mail.objects.get().destinataires.values_list("famille_id", flat=True)
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (directors are limited to their structures): the reminder accepts any idsondage and prepares "
         "an email to another structure's families."
     ))
