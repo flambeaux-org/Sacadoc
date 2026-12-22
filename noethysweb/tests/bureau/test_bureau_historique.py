@@ -89,7 +89,7 @@ class TestHistorique:
         Historique.objects.create(famille=other_famille, titre="Action ailleurs")
         assert all(e.famille_id == famille.pk for e in _historique_famille(directeur_client, famille))
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "À CONFIRMER: individu_inscriptions.Ajouter overrides form_valid() without calling "
         "save_historique(), so inscriptions created by a director leave no trace in the historique "
         "(every other crud.Ajouter does)."

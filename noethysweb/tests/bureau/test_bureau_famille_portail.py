@@ -148,7 +148,7 @@ class TestImpactSurLePortail:
         queryset = directeur_client.get(url).context["form"].fields["individus_masques"].queryset
         assert set(queryset) == {titulaire, enfant}
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the Portail tab displays the 'internet_reservations' checkbox but "
         "famille_portail.Modifier.post() copies every field except this one, so the director "
         "cannot forbid portal reservations from here."

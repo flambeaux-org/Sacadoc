@@ -99,7 +99,7 @@ class TestDiscussion:
         # The message itself is still delivered on the portal
         assert PortailMessage.objects.filter(famille=famille, texte__contains="Avec notification").exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: famille.Resume counts nbre_messages_non_lus with utilisateur__isnull=False, i.e. the "
         "staff's own messages the family has not read, instead of the family's messages the staff "
         "has not read (utilisateur__isnull=True), as the header notifications do."
@@ -117,7 +117,7 @@ class TestDiscussion:
 
 @pytest.mark.django_db
 class TestPerimetreMessagerie:
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: famille_messagerie_portail lists the conversation of whatever idstructure is in the URL, "
         "including structures the director does not belong to."
     ))
@@ -127,7 +127,7 @@ class TestPerimetreMessagerie:
         response = directeur_client.get(_url_discussion(famille, autre_structure))
         assert response.status_code in (403, 404) or prive not in response.context["liste_messages_discussion"]
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the 'structure' of a staff message comes from a hidden POST field and is not checked "
         "against the director's structures."
     ))
@@ -136,7 +136,7 @@ class TestPerimetreMessagerie:
         _poster(directeur_client, famille, autre_structure, texte="Usurpation")
         assert not PortailMessage.objects.filter(structure=autre_structure).exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the author ('utilisateur') of a staff message comes from a hidden POST field, so a "
         "director can post a message attributed to another staff member."
     ))
@@ -167,7 +167,7 @@ class TestPerimetreFiches:
             reverse("individu_resume", args=[famille.pk, ratt[1].individu.pk])
         ).status_code == 200
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: fiche famille pages only check the user category, not the perimeter: any director "
         "can open a family inscribed solely in another structure by changing the id in the URL."
     ))
@@ -175,7 +175,7 @@ class TestPerimetreFiches:
         famille, _enfant = famille_autre_structure
         assert directeur_client.get(reverse("famille_resume", args=[famille.pk])).status_code in (403, 404)
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: same as the fiche famille — the fiche individu of a family outside the director's "
         "structures (including medical data) is readable by URL."
     ))
@@ -184,7 +184,7 @@ class TestPerimetreFiches:
         url = reverse("individu_medical_liste", args=[famille.pk, enfant.pk])
         assert directeur_client.get(url).status_code in (403, 404)
 
-    @pytest.mark.xfail(strict=True, reason=(
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG: the idfamille / idindividu pair is never checked: a fiche individu can be opened under "
         "any famille id, mixing one family's header with another family's member."
     ))
