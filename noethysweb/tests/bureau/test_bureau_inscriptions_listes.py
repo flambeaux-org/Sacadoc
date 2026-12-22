@@ -392,10 +392,8 @@ class TestModifierInscritActivite:
     def test_modifier_inscription_facturee_bloquee(self, directeur_client, inscrits, camp):
         inscription = inscrits["louveteau"]
         _facturer(inscription)
-        directeur_client.post(self._url(inscription), {
-            "individu": inscription.individu_id, "famille": inscription.famille_id, "activite": camp[0].pk,
-            "groupe": camp[2].pk, "tarifs": [camp[3].pk], "date_debut": "2026-07-01", "statut": "ok",
-        })
+        inscription.tarifs.add(camp[3])
+        self._post(directeur_client, inscription, groupe=camp[2].pk, tarifs=[camp[3].pk])
         inscription.refresh_from_db()
         assert inscription.groupe == camp[1]
 
