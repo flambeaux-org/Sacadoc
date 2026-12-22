@@ -17,11 +17,12 @@ RUN apt-get update && \
 ENV UV_COMPILE_BYTECODE=1 \
     UV_NO_CACHE=1 \
     UV_PYTHON_DOWNLOADS=never \
-    VIRTUAL_ENV=/opt/venv
+    UV_PYTHON=/usr/local/bin/python3 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
 
-COPY requirements.txt /tmp/requirements.txt
-RUN uv venv "$VIRTUAL_ENV" --python /usr/local/bin/python3 && \
-    uv pip install -r /tmp/requirements.txt 'setuptools<82'
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --group mysql
 
 # --- Image finale, sans les outils de build ---
 FROM ${PYTHON_IMAGE}
