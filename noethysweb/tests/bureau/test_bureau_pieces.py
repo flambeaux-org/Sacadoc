@@ -138,8 +138,8 @@ class TestPieceLibre:
     def test_validite_limitee(self, directeur_client, famille_bureau):
         famille, _t, _e = famille_bureau
         assert_redirect(_post_piece(directeur_client, famille, mode_piece="AUTRE", titre="Ordonnance",
-                                    validite_type="LIMITEE", date_fin="2026-12-31"))
-        assert Piece.objects.get(titre="Ordonnance").date_fin == datetime.date(2026, 12, 31)
+                                    validite_type="LIMITEE", date_fin="2999-12-31"))
+        assert Piece.objects.get(titre="Ordonnance").date_fin == datetime.date(2999, 12, 31)
 
     def test_plusieurs_fichiers_creent_plusieurs_pieces(self, directeur_client, famille_bureau):
         famille, _t, _e = famille_bureau
