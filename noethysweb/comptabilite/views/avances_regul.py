@@ -5,11 +5,13 @@
 
 from django.contrib import messages
 from django.http import JsonResponse
+from django.urls import reverse
 from django.views.generic import TemplateView
+from core.views import crud
 from core.views.base import CustomView
 from core.utils import utils_dates
 from comptabilite.forms.avances_regul import Formulaire
-from core.models import ComptaOperation, Structure, ComptaVentilation, ModeReglement
+from core.models import ComptaOperation, Structure, ComptaVentilation, ModeReglement, CompteBancaire
 from django.db import transaction
 from django.db.models import Max
 from django.db.models import Q
@@ -26,7 +28,15 @@ def Exporter(request):
 
     nouvelle_date = nouvelle_date.date()
 
-    operations = ComptaOperation.objects.filter(pk__in=operation_ids)
+    # Restreint aux opérations des comptes accessibles à l'utilisateur
+    condition_structure = Q(structure__in=request.user.structures.all()) | Q(structure__isnull=True)
+    operations = ComptaOperation.objects.filter(
+        pk__in=operation_ids,
+        compte__in=CompteBancaire.objects.filter(condition_structure),
+    )
+
+    if not operations.exists():
+        return JsonResponse({'success': False, 'message': "Aucune opération accessible n'a été sélectionnée."})
 
     # Vérification avance et compte
     avance_ids = set(op.avance_id for op in operations)
@@ -39,12 +49,19 @@ def Exporter(request):
         return JsonResponse({'success': False,'message': "Les opérations concernent plusieurs comptes bancaires."})
     compte_type = compte_ids.pop()
 
-    # Récupérer l'opération de régularisation existante, si elle existe
-    existing_regul = ComptaOperation.objects.filter(
-        regul_avance=True,
-        avance_id=avance_type,
-        compte_id=compte_type
-    ).first()
+    # La régularisation à modifier est désignée explicitement par le formulaire.
+    # La deviner d'après (personne, compte) limitait à une seule régularisation par
+    # personne et par compte : la seconde écrasait la première.
+    regul_id_demande = request.POST.get("regul_id") or None
+    existing_regul = None
+    if regul_id_demande:
+        existing_regul = ComptaOperation.objects.filter(
+            pk=regul_id_demande,
+            regul_avance=True,
+            compte__in=CompteBancaire.objects.filter(condition_structure),
+        ).first()
+        if not existing_regul:
+            return JsonResponse({'success': False, 'message': "La régularisation à modifier est introuvable."})
 
     with transaction.atomic():
         if existing_regul:
@@ -55,7 +72,7 @@ def Exporter(request):
             anciennes_ops = ComptaOperation.objects.filter(remb_avance=regul_id, regul_avance=False)
 
             # Déconnecter celles qui ne sont plus sélectionnées
-            ops_to_remove = anciennes_ops.exclude(pk__in=operation_ids)
+            ops_to_remove = anciennes_ops.exclude(pk__in=list(operations.values_list("pk", flat=True)))
             ops_to_remove.update(remb_avance=0)
 
             # Les nouvelles opérations sélectionnées prennent le même ID
@@ -72,6 +89,9 @@ def Exporter(request):
             existing_regul.type = inverse_type
             existing_regul.date = nouvelle_date
             existing_regul.mode = mode_obj
+            # Les opérations retenues peuvent avoir changé de personne ou de compte
+            existing_regul.avance_id = avance_type
+            existing_regul.compte_id = compte_type
             existing_regul.save()
         else:
             # Pas de régularisation existante → créer une nouvelle
@@ -108,7 +128,15 @@ def Exporter(request):
 
 
 
-class View(CustomView, TemplateView):
+class RetourMixin:
+    """ La régularisation est enregistrée en AJAX : le "next" de la page (Vérification
+        comptable...) est transmis au template, qui y renvoie l'utilisateur ensuite """
+
+    def get_success_url(self):
+        return crud.Get_url_next(self.request) or reverse("operations_tresorerie_liste")
+
+
+class View(RetourMixin, CustomView, TemplateView):
     menu_code = "avances_regul"
     template_name = "comptabilite/avances_regul.html"
 
@@ -122,7 +150,8 @@ class View(CustomView, TemplateView):
         return context
 
 
-class Modifier(CustomView, TemplateView):
+class Modifier(RetourMixin, CustomView, TemplateView):
+    menu_code = "avances_regul"
     form_class = Formulaire
     template_name = "comptabilite/avances_regul.html"
 
@@ -163,6 +192,8 @@ class Modifier(CustomView, TemplateView):
                         "date": regul_op.date,
                         "mode_id": regul_op.mode.pk if regul_op.mode else None,
                         "operations": linked_ops_ids,
+                        # Sans cet identifiant, Exporter créerait une nouvelle régularisation
+                        "regul_id": regul_op.pk,
                     }
                 )
                 context['form'].fields['operations'].queryset = qs.distinct()
@@ -178,15 +209,14 @@ class Modifier(CustomView, TemplateView):
 from django.shortcuts import get_object_or_404, redirect
 
 class SupprimerRegul(CustomView, TemplateView):
+    menu_code = "avances_regul"
     template_name = "comptabilite/avances_regul_supprimer.html"  # template simple avec bouton de confirmation
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         pk = self.kwargs.get("pk")
-        print(pk)
         try:
             regul_op = ComptaOperation.objects.get(idoperation=pk, regul_avance=True)
-            print(regul_op)
             context['regul_op'] = regul_op  # objet ComptaOperation, utiliser directement dans le template
             context['page_titre'] = "Supprimer une régularisation d'avance"
             context['box_titre'] = "Confirmation de suppression"

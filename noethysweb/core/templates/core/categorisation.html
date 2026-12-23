@@ -9,17 +9,23 @@
         </div>
         <select id="choix_categorie" class="form-control">
             {% for code, label in liste_categories %}
-                <option {% if code == categorie %}selected{% endif %} value="{% url url_liste idactivite=idactivite categorie=code %}">{{ label }}</option>
+                <option {% if code == categorie %}selected{% endif %} value="{{ code }}">{{ label }}</option>
             {% endfor %}
         </select>
     </div>
 </p>
 
 <script>
-    function On_change_categorie() {
-        window.location.href=$(this).val();
-    }
+    // Les adresses sont fabriquées par Django : le <select> ne transporte qu'un code.
+    var urlsNavigation = {
+        {% for code, label in liste_categories %}
+            "{{ code|escapejs }}": "{% url url_liste idactivite=idactivite categorie=code %}"{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    };
     $(document).ready(function() {
-        $('#choix_categorie').change(On_change_categorie);
+        $('#choix_categorie').change(function() {
+            var url = urlsNavigation[$(this).val()];
+            if (url) { window.location.href = url; }
+        });
     });
 </script>
