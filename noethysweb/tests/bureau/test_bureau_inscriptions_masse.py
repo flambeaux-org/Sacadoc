@@ -29,7 +29,6 @@ from core.models import (
     TarifLigne,
     Unite,
 )
-from django.core.exceptions import MultipleObjectsReturned
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from tests.bureau.conftest import AJAX
@@ -111,7 +110,7 @@ def _url_lot(activite, groupe, tarifs, individus):
 
 def _lot(client, camp, individus, tarifs=None, groupe=None):
     url = _url_lot(camp["activite"], groupe or camp["groupe_a"], tarifs or [camp["tarif"]], individus)
-    return client.get(url, follow=True)
+    return client.post(url, follow=True)  # POST + CSRF depuis le correctif #223
 
 
 @pytest.mark.django_db
@@ -204,49 +203,37 @@ class TestInscriptionsEnLot:
         assert any("Aucune catégorie tarifaire" in m for m in _messages(response))
         assert not Inscription.objects.filter(individu=enfant, activite=camp["activite"]).exists()
 
-    def test_individu_inconnu_signale(self, directeur_client, enfants, camp):
+    def test_individu_inconnu_ignore(self, directeur_client, enfants, camp):
+        # Depuis #223, seuls les individus inscrits dans mes structures sont acceptés : un id inconnu est ignoré
         response = _lot(directeur_client, camp, [999999])
-        assert any("Merci de selectionner" in m for m in _messages(response))
+        assert response.status_code == 200
         assert not Inscription.objects.filter(activite=camp["activite"]).exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG: inscription_button (lancer_inscriptions) is a plain function view with no login / "
-        "category / permission check, mapped to a GET URL: an anonymous visitor (or a portail family) "
-        "can create inscriptions and prestations for any individu by forging the URL."
-    ))
     def test_anonyme_ne_peut_pas_inscrire_en_lot(self, enfants, camp):
         _famille, enfant = enfants[0]
-        Client().get(_url_lot(camp["activite"], camp["groupe_a"], [camp["tarif"]], [enfant]))
+        Client().post(_url_lot(camp["activite"], camp["groupe_a"], [camp["tarif"]], [enfant]))
         assert not Inscription.objects.filter(individu=enfant, activite=camp["activite"]).exists()
 
-    @pytest.mark.xfail(strict=True, reason="BUG: same as above for a logged-in portail family.")
     def test_une_famille_du_portail_ne_peut_pas_inscrire_en_lot(self, enfants, camp):
         famille, enfant = enfants[0]
         client = Client()
         client.force_login(famille.utilisateur)
-        client.get(_url_lot(camp["activite"], camp["groupe_a"], [camp["tarif"]], [enfant]))
+        client.post(_url_lot(camp["activite"], camp["groupe_a"], [camp["tarif"]], [enfant]))
         assert not Inscription.objects.filter(individu=enfant, activite=camp["activite"]).exists()
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG: lancer_inscriptions never checks that the activity (nor the group / tarifs) belongs to "
-        "the director's structures: a forged URL inscribes children on another structure's activity."
-    ))
     def test_activite_d_une_autre_structure_refusee(self, directeur_client, enfants, activite_voisine):
         _famille, enfant = enfants[0]
-        directeur_client.get(_url_lot(activite_voisine["activite"], activite_voisine["groupe"],
+        directeur_client.post(_url_lot(activite_voisine["activite"], activite_voisine["groupe"],
                                       [activite_voisine["tarif"]], [enfant]))
         assert not Inscription.objects.filter(individu=enfant, activite=activite_voisine["activite"]).exists()
 
-    @pytest.mark.xfail(strict=True, raises=MultipleObjectsReturned, reason=(
-        "BUG: lancer_inscriptions finds the family with Rattachement.objects.get(individu=...): a child "
-        "attached to two families (separated parents) crashes the batch with a 500."
-    ))
     def test_individu_rattache_a_deux_familles(self, directeur_client, enfants, camp):
         famille, enfant = enfants[0]
         _user, autre, _ratt = create_famille_complete(username="autre_parent", avec_enfant=False)
         Rattachement.objects.create(individu=enfant, famille=autre, categorie=2)
         response = _lot(directeur_client, camp, [enfant])
         assert response.status_code == 200
+        assert any("plusieurs familles" in m for m in _messages(response))  # signalé au lieu d'une erreur 500
 
     @pytest.mark.xfail(strict=True, raises=TarifLigne.DoesNotExist, reason=(
         "BUG: a tarif without TarifLigne crashes the batch (TarifLigne.objects.get) with a 500, after "
