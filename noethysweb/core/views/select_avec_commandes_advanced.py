@@ -19,17 +19,17 @@ FORMULAIRES_AUTORISES = {
 
 
 def Peut_modifier(user, instance):
-    """ Objet d'une structure de l'utilisateur ; un objet commun (sans structure) est réservé au staff """
-    if user.is_superuser:
+    """ Objet d'une structure de l'utilisateur ; un objet commun (structure vide) est réservé au staff.
+    Un modèle sans champ structure (ex. comptes comptables) est une configuration globale, comme avant. """
+    if user.is_superuser or not hasattr(instance, "structure_id"):
         return True
-    if not hasattr(instance, "structure_id") or instance.structure_id is None:
+    if instance.structure_id is None:
         return user.is_staff
     return user.structures.filter(pk=instance.structure_id).exists()
 
 
 def Modifier(request):
     action = request.POST.get("action", None)
-    champ_nom = request.POST.get("champ_nom", "nom")
 
     # Récupération du formulaire
     nom_module = request.POST.get("module_form", None)
@@ -37,8 +37,11 @@ def Modifier(request):
         return HttpResponseForbidden()
     module_form = getattr(importlib.import_module(nom_module), "Formulaire")
 
-    # Récupération de l'instance
+    # Récupération de l'instance ; le libellé renvoyé ne peut être qu'un champ du modèle
     model = module_form.Meta.model
+    champ_nom = request.POST.get("champ_nom", "nom")
+    if champ_nom not in {champ.name for champ in model._meta.concrete_fields}:
+        return HttpResponseForbidden()
     instance = get_object_or_404(model, pk=int(request.POST["pk"])) if request.POST.get("pk", None) else None
     if instance and not Peut_modifier(request.user, instance):
         return HttpResponseForbidden()
@@ -63,5 +66,8 @@ def Modifier(request):
         messages_erreurs = ["%s : %s" % (field.title(), erreur[0].message) for field, erreur in form.errors.as_data().items()]
         return JsonResponse({"erreur": messages_erreurs}, status=401)
 
+    # Création : la structure choisie doit être une structure de l'utilisateur
+    if not Peut_modifier(request.user, form.instance):
+        return HttpResponseForbidden()
     objet = form.save()
     return JsonResponse({"action": "modifier" if instance else "ajouter", "id": objet.pk, "nom": getattr(objet, champ_nom)})
