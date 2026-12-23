@@ -11,14 +11,14 @@ from django.shortcuts import render
 from django.db.models import Sum, Q
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
-from core.models import Famille, Reglement, Payeur, Emetteur, ModeReglement, Prestation, Ventilation, Mandat, Activite, ComptaOperation, ComptaVentilation
+from core.models import Famille, Reglement, Payeur, Emetteur, ModeReglement, Prestation, Ventilation, Mandat, Activite, ComptaOperation, ComptaVentilation, CompteBancaire
 from core.utils import utils_dates, utils_texte
 from facturation.utils import utils_factures
 from fiche_famille.forms.famille_reglements import Formulaire
 from fiche_famille.views.famille import Onglet
 import datetime
 from django.utils import timezone
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 from django.contrib import messages
 
 def Reglement_est_modifiable(reglement):
@@ -41,8 +41,13 @@ def Get_ventilation(request):
     dict_ventilations_reglement = {x["prestation"]: x["total"] for x in ventilations_reglement}
 
     # Importation des prestations de la famille
+    # Une prestation sans activité (un don, par exemple) n'est rattachée à aucune
+    # structure : la filtrer sur les activités autorisées la rendait invisible, donc
+    # impossible à ventiler. On l'inclut, le cloisonnement restant assuré par la famille.
     activites_autorisees = Activite.objects.filter(structure__in=request.user.structures.all())
-    prestations = Prestation.objects.select_related('individu', 'facture').filter(famille_id=idfamille, activite__in=activites_autorisees).order_by("date")
+    prestations = Prestation.objects.select_related('individu', 'facture').filter(
+        Q(famille_id=idfamille) & (Q(activite__in=activites_autorisees) | Q(activite__isnull=True))
+    ).order_by("date")
     liste_prestations = []
     for prestation in prestations:
         ventilation_anterieure = dict_ventilations_anterieures.get(prestation.pk, Decimal(0))
@@ -66,13 +71,19 @@ def On_selection_mode_reglement(request):
 
     mode = ModeReglement.objects.get(pk=int(idmode))
     emetteurs = Emetteur.objects.filter(mode_id=int(idmode)).order_by("nom")
+    # Les caisses accessibles à l'utilisateur, pour guider la saisie côté navigateur
+    comptes = CompteBancaire.objects.filter(
+        Q(structure__in=request.user.structures.all()) | Q(structure__isnull=True)).order_by("nom")
     return JsonResponse({
         "numero_piece": mode.numero_piece,
         "emetteurs": [
             {"id": emetteur.pk, "text": emetteur.nom, "image": emetteur.image.name}
             for emetteur in emetteurs
         ],
-        "encaissement": mode.encaissement  #
+        "encaissement": mode.encaissement,  #
+        "especes": mode.especes,
+        "comptes_especes": [compte.pk for compte in comptes if compte.especes],
+        "comptes_banque": [compte.pk for compte in comptes if not compte.especes],
     })
 
 def Modifier_payeur(request):
@@ -288,7 +299,7 @@ class ClasseCommune(Page):
 
         # Met à jour ou crée l'opération comptable liée à ce règlement
         compta_op, created = ComptaOperation.objects.update_or_create(
-            num_piece=str(reglement.pk),  # critère unique : 1 opération par règlement
+            reglement=reglement,  # critère unique : 1 opération par règlement
             defaults={
                 "type": "credit",  # ou "debit" selon ton cas
                 "date": reglement.date,
@@ -296,6 +307,7 @@ class ClasseCommune(Page):
                 "mode": reglement.mode,
                 "compte": compte_form,
                 "montant": reglement.montant,
+                "num_piece": str(reglement.pk),
             }
         )
 
@@ -336,7 +348,7 @@ class Modifier(ClasseCommune, crud.Modifier):
     template_name = "fiche_famille/famille_edit.html"
 
     def dispatch(self, request, *args, **kwargs):
-        reglement = Reglement.objects.get(pk=kwargs.get("pk"))
+        reglement = get_object_or_404(Reglement, pk=kwargs.get("pk"), famille_id=kwargs.get("idfamille"))
         if not Reglement_est_modifiable(reglement):
             messages.error(request, "Ce règlement est lié à une activité archivée et ne peut pas être modifié.")
             return redirect(reverse(self.url_liste, kwargs={"idfamille": kwargs.get("idfamille")}))
