@@ -100,7 +100,6 @@ INSTALLED_APPS = [
     'django_extensions',
     'upload_form',
     'dbbackup',
-    'django_crontab',
     'django_cleanup.apps.CleanupConfig',
 ]
 

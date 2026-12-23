@@ -123,7 +123,7 @@ jobs:
           IMAGE_REF: ${{ github.event_name == 'pull_request' && fromJSON(steps.meta.outputs.json).tags[0] || format('{0}@{1}', env.IMAGE, steps.build-and-push.outputs.digest) }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          docker run --rm "$IMAGE_REF" python -c "import cairo, MySQLdb, cv2, reportlab, pillow_heif; print('native libs ok')"
+          docker run --rm "$IMAGE_REF" python -c "import cv2, reportlab, pillow_heif; print('native libs ok')"
           docker run --rm "$IMAGE_REF" sh -c 'test "$SACADOC_VERSION" = "'"$VERSION"'" && test -x /app/tools/run.sh && test -f /app/static-build/staticfiles.json'
           docker run --rm -w /app/noethysweb "$IMAGE_REF" python manage.py check
 

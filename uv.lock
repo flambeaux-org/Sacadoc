@@ -7,10 +7,6 @@ resolution-markers = [
     "(platform_machine != 'aarch64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux')",
 ]
 
-[[manifest.dependency-metadata]]
-name = "mysqlclient"
-version = "2.2.7"
-
 [[package]]
 name = "asgiref"
 version = "3.6.0"
@@ -39,18 +35,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/7a/1a/48296b4479ccc9051eb9617a6507a69a68f5b68693fb6a118cfe08199270/basedpyright-1.39.6.tar.gz", hash = "sha256:d00ec5f8ba4e1a67dfc2fa3a9474229c89f61f207d14c02d320db78f57aa16ef", size = 25504244, upload-time = "2026-05-24T07:44:41.864Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/07/6d1b3192715d42e8c9887876684a941eff28ec5d79c23a0f3758377e2182/basedpyright-1.39.6-py3-none-any.whl", hash = "sha256:5e0b9befbae6b26d0fbcc6645ac26923725e749d1224539e24f05ab07f9365ad", size = 13182122, upload-time = "2026-05-24T07:44:47.086Z" },
-]
-
-[[package]]
-name = "beautifulsoup4"
-version = "4.11.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "soupsieve" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/e8/b0/cd2b968000577ec5ce6c741a54d846dfa402372369b8b6861720aa9ecea7/beautifulsoup4-4.11.1.tar.gz", hash = "sha256:ad9aa55b65ef2808eb405f46cf74df7fcb7044d5cbc26487f96eb2ef2e436693", size = 517113, upload-time = "2022-04-08T21:22:48.366Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/d8/909c4089dbe4ade9f9705f143c9f13f065049a9d5e7d34c828aefdd0a97c/beautifulsoup4-4.11.1-py3-none-any.whl", hash = "sha256:58d5c3d29f5a36ffeb94f02f0d786cd53014cf9b3b3951d42e0080d8a9498d30", size = 128156, upload-time = "2022-04-08T21:22:46.958Z" },
 ]
 
 [[package]]
@@ -270,15 +254,6 @@ wheels = [
 ]
 
 [[package]]
-name = "django-crontab"
-version = "0.7.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/37/bd/a122ba96167f5dfab70a58ca22fa046b7ef1ebad9ff026f7831bd6c2a49c/django-crontab-0.7.1.tar.gz", hash = "sha256:1201810a212460aaaa48eb6a766738740daf42c1a4f6aafecfb1525036929236", size = 7089, upload-time = "2016-03-07T19:35:54.714Z" }
-
-[[package]]
 name = "django-cryptography"
 version = "1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -388,15 +363,6 @@ wheels = [
 ]
 
 [[package]]
-name = "django-ranged-response"
-version = "0.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/70/e3/9372fcdca8e9c3205e7979528ccd1a14354a9a24d38efff11c1846ff8bf1/django-ranged-response-0.2.0.tar.gz", hash = "sha256:f71fff352a37316b9bead717fc76e4ddd6c9b99c4680cdf4783b9755af1cf985", size = 3021, upload-time = "2017-07-18T09:20:27.603Z" }
-
-[[package]]
 name = "django-resized"
 version = "1.0.3"
 source = { registry = "https://pypi.org/simple" }
@@ -427,18 +393,6 @@ dependencies = [
     { name = "django" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/04/2a/8f972c72d7eff25bc16977b588929bb6c8f4cac9640785270b8ac178ff6b/django-sn-0.8.11.9.tar.gz", hash = "sha256:3deea5fb760b54460cdaed8cb5b6775b1b007fdbf081b319ee178ac0ae55a6a9", size = 247021, upload-time = "2021-04-01T09:08:37.548Z" }
-
-[[package]]
-name = "django-storages"
-version = "1.13.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/be/b4/fee2261d582a726ff7ae2781243de623b034bfe52ec5cbb4bae7b4f253e8/django-storages-1.13.1.tar.gz", hash = "sha256:b3d98ecc09f1b1627c2b2cf430964322ce4e08617dbf9b4236c16a32875a1e0b", size = 235255, upload-time = "2022-08-06T11:45:53.309Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e5/98/73d4efe526681da1ab9f11e5bfd30761c982c1d22816bbee16676c58b774/django_storages-1.13.1-py3-none-any.whl", hash = "sha256:3540b45618b04be2c867c0982e8d2bd8e34f84dae922267fcebe4691fb93daf0", size = 46226, upload-time = "2022-08-06T11:45:50.457Z" },
-]
 
 [[package]]
 name = "django-stubs"
@@ -507,20 +461,6 @@ wheels = [
 ]
 
 [[package]]
-name = "dropbox"
-version = "12.0.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "requests" },
-    { name = "six" },
-    { name = "stone" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/56/ac085f58e8e0d0bcafdf98c2605e454ac946e3d0c72679669ae112dc30be/dropbox-12.0.2.tar.gz", hash = "sha256:50057fd5ad5fcf047f542dfc6747a896e7ef982f1b5f8500daf51f3abd609962", size = 560236, upload-time = "2024-06-03T16:45:30.448Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/2d/de/95d8204d9a20fbdb353c5f8e4229b0fcb90f22b96f8246ff1f47c8a45fd5/dropbox-12.0.2-py3-none-any.whl", hash = "sha256:c5b7e9c2668adb6b12dcecd84342565dc50f7d35ab6a748d155cb79040979d1c", size = 572076, upload-time = "2024-06-03T16:45:28.153Z" },
-]
-
-[[package]]
 name = "eopayment"
 version = "1.79"
 source = { registry = "https://pypi.org/simple" }
@@ -535,18 +475,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a1/ed/51ed064abbac4c438f051c96e9281b85d9ef4e429444430f1ae0db8aa972/eopayment-1.79.tar.gz", hash = "sha256:b4fa08eefcabc4d16f176419380bf30e56f51ebddbd0975e8df819c0b40d9511", size = 83935, upload-time = "2022-06-30T10:13:50.704Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6d/9a/5deb3fb7df799bf4abde2b5036547cfccad75a7ec79bdc13efbe253665ba/eopayment-1.79-py2.py3-none-any.whl", hash = "sha256:3a562b2ee27840523a112d9decf3e4ee8fc640ca59144ec0c966648f1c05f4b3", size = 82376, upload-time = "2022-06-30T10:13:48.844Z" },
-]
-
-[[package]]
-name = "exceptiongroup"
-version = "1.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0b/9f/a65090624ecf468cdca03533906e7c69ed7588582240cfe7cc9e770b50eb/exceptiongroup-1.3.0.tar.gz", hash = "sha256:b241f5885f560bc56a59ee63ca4c6a8bfa46ae4ad651af316d4e81817bb9fd88", size = 29749, upload-time = "2025-05-10T17:42:51.123Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/36/f4/c6e662dade71f56cd2f3735141b265c3c79293c109549c1e6933b0651ffc/exceptiongroup-1.3.0-py3-none-any.whl", hash = "sha256:4d111e6e0c13d0644cad6ddaa7ed0261a0b36971f6d23e7ec9b4b9097da78a10", size = 16674, upload-time = "2025-05-10T17:42:49.33Z" },
 ]
 
 [[package]]
@@ -571,32 +499,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/89/95/4822ffe94723553789aef783104f4f18fc20d7c4c68e1bbd633e11d09758/faker-40.13.0.tar.gz", hash = "sha256:a0751c84c3abac17327d7bb4c98e8afe70ebf7821e01dd7d0b15cd8856415525", size = 1962043, upload-time = "2026-04-06T16:44:55.68Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/da/8a/708103325edff16a0b0e004de0d37db8ba216a32713948c64d71f6d4a4c2/faker-40.13.0-py3-none-any.whl", hash = "sha256:c1298fd0d819b3688fb5fd358c4ba8f56c7c8c740b411fd3dbd8e30bf2c05019", size = 1994597, upload-time = "2026-04-06T16:44:53.698Z" },
-]
-
-[[package]]
-name = "feedparser"
-version = "6.0.10"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "sgmllib3k" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/63/9a/824e3c036dec4f0adb4e7c36dcf4cbffc9ee317a4985218cb1663c7ab4ad/feedparser-6.0.10.tar.gz", hash = "sha256:27da485f4637ce7163cdeab13a80312b93b7d0c1b775bef4a47629a3110bca51", size = 286395, upload-time = "2022-05-21T13:54:12.625Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/92/1e/741fd94cf2855d251712868f2183cb6485a28daaa3947e1a7046dc036aca/feedparser-6.0.10-py3-none-any.whl", hash = "sha256:79c257d526d13b944e965f6095700587f27388e50ea16fd245babe4dfae7024f", size = 81103, upload-time = "2022-05-21T13:54:10.647Z" },
-]
-
-[[package]]
-name = "freetype-py"
-version = "2.3.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/5d/77/341e6c61795a827390f394c7d5f682561c9fd79cc0b650937d3d5885e3cc/freetype-py-2.3.0.zip", hash = "sha256:f9b64ce3272a5c358dcee824800a32d70997fb872a0965a557adca20fce7a5d0", size = 830613, upload-time = "2022-04-25T12:03:09.783Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/95/ef/65ea003860dc95da1243f621fc3082254292ba0a3b9808ed3c935c19b555/freetype_py-2.3.0-py3-none-macosx_10_9_universal2.whl", hash = "sha256:ca7155de937af6f26bfd9f9089a6e9b01fa8f9d3040a3ddc0aeb3a53cf88f428", size = 1694846, upload-time = "2022-04-25T12:02:57.14Z" },
-    { url = "https://files.pythonhosted.org/packages/e5/90/ee108b3f684819e3956230193fe74472bb17300a45d072f3b8b5e1ed24a8/freetype_py-2.3.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:ccdb1616794a8ad48beaa9e29d3494e6643d24d8e925cc39263de21c062ea5a7", size = 972160, upload-time = "2022-04-25T12:03:00.021Z" },
-    { url = "https://files.pythonhosted.org/packages/47/4a/eaf409f4dee179aa8984b5cd6ff0130b2523c00f37f5221629b5df4b6918/freetype_py-2.3.0-py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:c8f17c3ac35dc7cc9571ac37a00a6daa428a1a6d0fe6926a77d16066865ed5ef", size = 978897, upload-time = "2022-04-25T12:03:02.144Z" },
-    { url = "https://files.pythonhosted.org/packages/9f/d7/5f98b31f8191306719588655e9632286e51a467035c4aac1c49e39e07a81/freetype_py-2.3.0-py3-none-musllinux_1_1_aarch64.whl", hash = "sha256:89cee8f4e7cf0a37b73a43a08c88703d84e3b9f9243fc665d8dc0b72a5d206a8", size = 1022635, upload-time = "2022-04-25T12:03:04.053Z" },
-    { url = "https://files.pythonhosted.org/packages/58/59/4f3312fe3ad3b8e38f09ac2fb575447264d92a19608ff9a3cafda89a845a/freetype_py-2.3.0-py3-none-musllinux_1_1_x86_64.whl", hash = "sha256:b95ccd52ff7e9bef34505f8af724cee114a3c3cc9cf13e0fd406fa0cc92b988a", size = 1022872, upload-time = "2022-04-25T12:03:06.175Z" },
-    { url = "https://files.pythonhosted.org/packages/a6/ed/a6fa61ad28748045988fd201fb85e0ad66ccb462b7d6eca8d9472b2cb241/freetype_py-2.3.0-py3-none-win_amd64.whl", hash = "sha256:3a552265b06c2cb3fa54f86ed6fcbf045d8dc8176f9475bedddf9a1b31f5402f", size = 772922, upload-time = "2022-04-25T12:03:07.741Z" },
 ]
 
 [[package]]
@@ -658,15 +560,6 @@ wheels = [
 ]
 
 [[package]]
-name = "inotify"
-version = "0.2.10"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "nose" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/35/cb/6d564f8a3f25d9516298dce151670d01e43a4b3b769c1c15f40453179cd5/inotify-0.2.10.tar.gz", hash = "sha256:974a623a338482b62e16d4eb705fb863ed33ec178680fc3e96ccdf0df6c02a07", size = 9905, upload-time = "2018-07-07T06:46:46.084Z" }
-
-[[package]]
 name = "isodate"
 version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
@@ -710,15 +603,6 @@ wheels = [
 ]
 
 [[package]]
-name = "mysqlclient"
-version = "2.2.7"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/61/68/810093cb579daae426794bbd9d88aa830fae296e85172d18cb0f0e5dd4bc/mysqlclient-2.2.7.tar.gz", hash = "sha256:24ae22b59416d5fcce7e99c9d37548350b4565baac82f95e149cac6ce4163845", size = 91383, upload-time = "2025-01-10T12:06:00.763Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/bb/b5/2a8a4bcba3440550f358b839638fe8ec9146fa3c9194890b4998a530c926/mysqlclient-2.2.7-cp312-cp312-win_amd64.whl", hash = "sha256:4b4c0200890837fc64014cc938ef2273252ab544c1b12a6c1d674c23943f3f2e", size = 208032, upload-time = "2025-01-10T11:56:29.879Z" },
-]
-
-[[package]]
 name = "nodejs-wheel-binaries"
 version = "24.14.1"
 source = { registry = "https://pypi.org/simple" }
@@ -739,23 +623,12 @@ name = "noethysweb"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "asgiref" },
-    { name = "attrs" },
-    { name = "beautifulsoup4" },
-    { name = "bleach" },
-    { name = "certifi" },
-    { name = "cffi" },
-    { name = "charset-normalizer" },
-    { name = "click" },
     { name = "colorhash" },
-    { name = "cryptography" },
     { name = "django" },
     { name = "django-anymail" },
-    { name = "django-appconf" },
     { name = "django-axes" },
     { name = "django-cleanup" },
     { name = "django-crispy-forms" },
-    { name = "django-crontab" },
     { name = "django-cryptography" },
     { name = "django-csp" },
     { name = "django-datatable-view" },
@@ -763,71 +636,32 @@ dependencies = [
     { name = "django-debug-toolbar" },
     { name = "django-extensions" },
     { name = "django-formtools" },
-    { name = "django-ipware" },
     { name = "django-multiselectfield" },
-    { name = "django-ranged-response" },
     { name = "django-resized" },
     { name = "django-select2" },
     { name = "django-sn" },
-    { name = "django-storages" },
     { name = "django-turnstile" },
     { name = "django-upload-form" },
     { name = "dnspython" },
     { name = "docx-mailmerge2" },
-    { name = "dropbox" },
     { name = "eopayment" },
-    { name = "exceptiongroup" },
-    { name = "feedparser" },
-    { name = "freetype-py" },
-    { name = "greenlet" },
     { name = "gunicorn" },
-    { name = "idna" },
-    { name = "iniconfig" },
-    { name = "inotify" },
-    { name = "isodate" },
     { name = "jellyfish" },
     { name = "lxml" },
-    { name = "nose" },
-    { name = "numpy" },
     { name = "opencv-python" },
-    { name = "packaging" },
     { name = "pillow" },
     { name = "pillow-heif" },
-    { name = "platformdirs" },
-    { name = "playwright" },
-    { name = "pluggy" },
-    { name = "ply" },
-    { name = "pycairo" },
-    { name = "pycparser" },
     { name = "pycryptodome" },
-    { name = "pycryptodomex" },
-    { name = "pyee" },
-    { name = "pygments" },
     { name = "pypdf" },
     { name = "pystrich" },
     { name = "python-dateutil" },
     { name = "python-gnupg" },
-    { name = "python-slugify" },
-    { name = "pytz" },
     { name = "reportlab" },
     { name = "requests" },
-    { name = "requests-file" },
-    { name = "requests-toolbelt" },
-    { name = "rlpycairo" },
     { name = "setuptools" },
-    { name = "sgmllib3k" },
-    { name = "six" },
-    { name = "soupsieve" },
-    { name = "sqlparse" },
-    { name = "stone" },
     { name = "stripe" },
-    { name = "tomli" },
-    { name = "typing-extensions" },
-    { name = "urllib3" },
-    { name = "webencodings" },
     { name = "xlrd" },
     { name = "xlsxwriter" },
-    { name = "zeep" },
 ]
 
 [package.dev-dependencies]
@@ -841,6 +675,7 @@ dev = [
     { name = "faker" },
     { name = "inflection" },
     { name = "nodejs-wheel-binaries" },
+    { name = "playwright" },
     { name = "pytest" },
     { name = "pytest-base-url" },
     { name = "pytest-cov" },
@@ -853,29 +688,15 @@ dev = [
     { name = "types-pyyaml" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
-mysql = [
-    { name = "mysqlclient" },
-]
 
 [package.metadata]
 requires-dist = [
-    { name = "asgiref", specifier = "==3.6.0" },
-    { name = "attrs", specifier = "==23.1.0" },
-    { name = "beautifulsoup4", specifier = "==4.11.1" },
-    { name = "bleach", specifier = "==4.1.0" },
-    { name = "certifi", specifier = "==2023.5.7" },
-    { name = "cffi", specifier = "==1.17.1" },
-    { name = "charset-normalizer", specifier = "==3.1.0" },
-    { name = "click", specifier = "==8.1.3" },
     { name = "colorhash", specifier = "==1.2.1" },
-    { name = "cryptography", specifier = "==40.0.2" },
     { name = "django", specifier = "==4.2.30" },
     { name = "django-anymail", specifier = "==10.3" },
-    { name = "django-appconf", specifier = "==1.0.6" },
     { name = "django-axes", specifier = "==5.41.1" },
     { name = "django-cleanup", specifier = "==8.1.0" },
     { name = "django-crispy-forms", specifier = "==1.14.0" },
-    { name = "django-crontab", specifier = "==0.7.1" },
     { name = "django-cryptography", specifier = "==1.1" },
     { name = "django-csp", specifier = "==3.8" },
     { name = "django-datatable-view", specifier = "==2.1.6" },
@@ -883,71 +704,32 @@ requires-dist = [
     { name = "django-debug-toolbar", specifier = "==4.4.6" },
     { name = "django-extensions", specifier = "==3.2.3" },
     { name = "django-formtools", specifier = "==2.4.1" },
-    { name = "django-ipware", specifier = "==4.0.2" },
     { name = "django-multiselectfield", specifier = "==0.1.13" },
-    { name = "django-ranged-response", specifier = "==0.2.0" },
     { name = "django-resized", specifier = "==1.0.3" },
     { name = "django-select2", specifier = "==7.11.1" },
     { name = "django-sn", specifier = "==0.8.11.9" },
-    { name = "django-storages", specifier = "==1.13.1" },
     { name = "django-turnstile", specifier = "==0.1.3" },
     { name = "django-upload-form", specifier = "==0.5.0" },
     { name = "dnspython", specifier = "==2.8.0" },
     { name = "docx-mailmerge2", specifier = "==0.8.0" },
-    { name = "dropbox", specifier = "==12.0.2" },
     { name = "eopayment", specifier = "==1.79" },
-    { name = "exceptiongroup", specifier = "==1.3.0" },
-    { name = "feedparser", specifier = "==6.0.10" },
-    { name = "freetype-py", specifier = "==2.3.0" },
-    { name = "greenlet", specifier = "==3.2.4" },
     { name = "gunicorn", specifier = "==23.0.0" },
-    { name = "idna", specifier = "==3.4" },
-    { name = "iniconfig", specifier = "==2.3.0" },
-    { name = "inotify", specifier = "==0.2.10" },
-    { name = "isodate", specifier = "==0.6.1" },
     { name = "jellyfish", specifier = "==0.8.9" },
     { name = "lxml", specifier = "==5.3.0" },
-    { name = "nose", specifier = "==1.3.7" },
-    { name = "numpy", specifier = "==1.26.4" },
     { name = "opencv-python", specifier = "==4.8.1.78" },
-    { name = "packaging", specifier = "==23.1" },
     { name = "pillow", specifier = "==11.1.0" },
     { name = "pillow-heif", specifier = "==1.4.0" },
-    { name = "platformdirs", specifier = "==3.5.1" },
-    { name = "playwright", specifier = "==1.64.1" },
-    { name = "pluggy", specifier = "==1.6.0" },
-    { name = "ply", specifier = "==3.11" },
-    { name = "pycairo", specifier = "==1.26.1" },
-    { name = "pycparser", specifier = "==2.21" },
     { name = "pycryptodome", specifier = "==3.10.4" },
-    { name = "pycryptodomex", specifier = "==3.17" },
-    { name = "pyee", specifier = "==13.0.0" },
-    { name = "pygments", specifier = "==2.19.2" },
     { name = "pypdf", specifier = "==5.1.0" },
     { name = "pystrich", specifier = "==0.9" },
     { name = "python-dateutil", specifier = "==2.8.2" },
     { name = "python-gnupg", specifier = "==0.4.7" },
-    { name = "python-slugify", specifier = "==8.0.4" },
-    { name = "pytz", specifier = "==2023.3" },
     { name = "reportlab", specifier = "==4.2.5" },
     { name = "requests", specifier = "==2.30.0" },
-    { name = "requests-file", specifier = "==1.5.1" },
-    { name = "requests-toolbelt", specifier = "==1.0.0" },
-    { name = "rlpycairo", specifier = "==0.2.0" },
     { name = "setuptools", specifier = ">=81,<82" },
-    { name = "sgmllib3k", specifier = "==1.0.0" },
-    { name = "six", specifier = "==1.16.0" },
-    { name = "soupsieve", specifier = "==2.4.1" },
-    { name = "sqlparse", specifier = "==0.4.4" },
-    { name = "stone", specifier = "==3.3.1" },
     { name = "stripe", specifier = "==14.3.0" },
-    { name = "tomli", specifier = "==2.3.0" },
-    { name = "typing-extensions", specifier = "==4.12.2" },
-    { name = "urllib3", specifier = "==2.0.2" },
-    { name = "webencodings", specifier = "==0.5.1" },
     { name = "xlrd", specifier = "==2.0.1" },
     { name = "xlsxwriter", specifier = "==3.1.9" },
-    { name = "zeep", specifier = "==4.2.1" },
 ]
 
 [package.metadata.requires-dev]
@@ -962,6 +744,7 @@ dev = [
     { name = "faker", specifier = "==40.13.0" },
     { name = "inflection", specifier = "==0.5.1" },
     { name = "nodejs-wheel-binaries", specifier = "==24.14.1" },
+    { name = "playwright", specifier = "==1.64.1" },
     { name = "pytest", specifier = "==8.4.2" },
     { name = "pytest-base-url", specifier = "==2.1.0" },
     { name = "pytest-cov", specifier = "==7.1.0" },
@@ -974,16 +757,6 @@ dev = [
     { name = "types-psycopg2", specifier = "==2.9.21.20260408" },
     { name = "types-pyyaml", specifier = "==6.0.12.20260518" },
     { name = "tzdata", marker = "sys_platform == 'win32'", specifier = "==2026.1" },
-]
-mysql = [{ name = "mysqlclient", specifier = "==2.2.7" }]
-
-[[package]]
-name = "nose"
-version = "1.3.7"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/58/a5/0dc93c3ec33f4e281849523a5a913fa1eea9a3068acfa754d44d88107a44/nose-1.3.7.tar.gz", hash = "sha256:f1bffef9cbc82628f6e7d7b40d7e255aefaa1adb6a1b1d26c69a8b79e6208a98", size = 280488, upload-time = "2015-06-02T09:12:32.961Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/15/d8/dd071918c040f50fa1cf80da16423af51ff8ce4a0f2399b7bf8de45ac3d9/nose-1.3.7-py3-none-any.whl", hash = "sha256:9ff7c6cc443f8c51994b34a667bbcf45afd6d945be7477b52e97516fd17c53ac", size = 154731, upload-time = "2015-06-02T09:12:40.57Z" },
 ]
 
 [[package]]
@@ -1100,26 +873,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f9/e2/3e91f31a7d2b083fe6ef3fa267035b518369d9511ffab804f839851d2779/pluggy-1.6.0.tar.gz", hash = "sha256:7dcc130b76258d33b90f61b658791dede3486c3e6bfb003ee5c9bfb396dd22f3", size = 69412, upload-time = "2025-05-15T12:30:07.975Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/20/4d324d65cc6d9205fabedc306948156824eb9f0ee1633355a8f7ec5c66bf/pluggy-1.6.0-py3-none-any.whl", hash = "sha256:e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746", size = 20538, upload-time = "2025-05-15T12:30:06.134Z" },
-]
-
-[[package]]
-name = "ply"
-version = "3.11"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e5/69/882ee5c9d017149285cab114ebeab373308ef0f874fcdac9beb90e0ac4da/ply-3.11.tar.gz", hash = "sha256:00c7c1aaa88358b9c765b6d3000c6eec0ba42abca5351b095321aef446081da3", size = 159130, upload-time = "2018-02-15T19:01:31.097Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a3/58/35da89ee790598a0700ea49b2a66594140f44dec458c07e8e3d4979137fc/ply-3.11-py2.py3-none-any.whl", hash = "sha256:096f9b8350b65ebd2fd1346b12452efe5b9607f7482813ffca50c22722a807ce", size = 49567, upload-time = "2018-02-15T19:01:27.172Z" },
-]
-
-[[package]]
-name = "pycairo"
-version = "1.26.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/19/4f/0d48a017090d4527e921d6892bc550ae869902e67859fc960f8fe63a9094/pycairo-1.26.1.tar.gz", hash = "sha256:a11b999ce55b798dbf13516ab038e0ce8b6ec299b208d7c4e767a6f7e68e8430", size = 346882, upload-time = "2024-06-21T10:37:41.527Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e0/b8/6b92544a90444fc97ea903798bc533e043b2d4653cb2a679d220978741c6/pycairo-1.26.1-cp312-cp312-win32.whl", hash = "sha256:5cc1808e9e30ccd0f4d84ba7700db5aab5673f8b6b901760369ebb88a0823436", size = 766911, upload-time = "2024-06-21T10:37:23.118Z" },
-    { url = "https://files.pythonhosted.org/packages/60/18/9d1bfe0c0ff23c65f04001d62d358e56fba11bbc1a86587aabc93f1809ba/pycairo-1.26.1-cp312-cp312-win_amd64.whl", hash = "sha256:36131a726f568b2dbc5e78ff50fbaa379e69db00614d46d66b1e4289caf9b1ce", size = 862105, upload-time = "2024-06-21T10:37:25.7Z" },
-    { url = "https://files.pythonhosted.org/packages/f6/71/f21682a17ed0e23d2545a2de39a6f30255868cd81c5f78505640af75f8d3/pycairo-1.26.1-cp312-cp312-win_arm64.whl", hash = "sha256:5577b51543ea4c283c15f436d891e9eaf6fd43fe74882adb032fba2c271f3fe9", size = 675512, upload-time = "2024-06-21T10:37:27.831Z" },
 ]
 
 [[package]]
@@ -1388,19 +1141,6 @@ wheels = [
 ]
 
 [[package]]
-name = "rlpycairo"
-version = "0.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "freetype-py" },
-    { name = "pycairo" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/41/1c/92b68514640869e554252a1c454b654abea8f9a58567062b96ea254bd7ad/rlPyCairo-0.2.0.tar.gz", hash = "sha256:7cd1eac30fe69d98f75d67a54892f9c10534a047b9a959ef17bb3926a196e50a", size = 7473, upload-time = "2022-12-15T13:21:55.008Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/b7/a659c64433ae732fc9e372e79eeaf9fd29c9bc324a4e4101f2d3171086fa/rlPyCairo-0.2.0-py3-none-any.whl", hash = "sha256:a88bce206c45d2180f944b8754c6e2e9245f80506c90fdfb94c7fbdd27805c25", size = 10318, upload-time = "2022-12-15T13:21:53.113Z" },
-]
-
-[[package]]
 name = "ruff"
 version = "0.15.15"
 source = { registry = "https://pypi.org/simple" }
@@ -1435,12 +1175,6 @@ wheels = [
 ]
 
 [[package]]
-name = "sgmllib3k"
-version = "1.0.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/9e/bd/3704a8c3e0942d711c1299ebf7b9091930adae6675d7c8f476a7ce48653c/sgmllib3k-1.0.0.tar.gz", hash = "sha256:7868fb1c8bfa764c1ac563d3cf369c381d1325d36124933a726f29fcdaa812e9", size = 5750, upload-time = "2010-08-24T14:33:52.445Z" }
-
-[[package]]
 name = "six"
 version = "1.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1450,34 +1184,12 @@ wheels = [
 ]
 
 [[package]]
-name = "soupsieve"
-version = "2.4.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/47/9e/780779233a615777fbdf75a4dee2af7a345f4bf74b42d4a5f836800b9d91/soupsieve-2.4.1.tar.gz", hash = "sha256:89d12b2d5dfcd2c9e8c22326da9d9aa9cb3dfab0a83a024f05704076ee8d35ea", size = 101278, upload-time = "2023-04-16T23:56:47.956Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/37/673d6490efc51ec46d198c75903d99de59baffdd47aea3d071b80a9e4e89/soupsieve-2.4.1-py3-none-any.whl", hash = "sha256:1c1bfee6819544a3447586c889157365a27e10d88cde3ad3da0cf0ddf646feb8", size = 36379, upload-time = "2023-04-16T23:56:46.279Z" },
-]
-
-[[package]]
 name = "sqlparse"
 version = "0.4.4"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/65/16/10f170ec641ed852611b6c9441b23d10b5702ab5288371feab3d36de2574/sqlparse-0.4.4.tar.gz", hash = "sha256:d446183e84b8349fa3061f0fe7f06ca94ba65b426946ffebe6e3e8295332420c", size = 72383, upload-time = "2023-04-18T08:30:41.994Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/98/5a/66d7c9305baa9f11857f247d4ba761402cea75db6058ff850ed7128957b7/sqlparse-0.4.4-py3-none-any.whl", hash = "sha256:5430a4fe2ac7d0f93e66f1efc6e1338a41884b7ddf2a350cedd20ccc4d9d28f3", size = 41183, upload-time = "2023-04-18T08:30:36.96Z" },
-]
-
-[[package]]
-name = "stone"
-version = "3.3.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "ply" },
-    { name = "six" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/99/6f/ef25bbc1aefeb9c905d527f1d3cd3f41f22f40566d33001b8bb14ae0cdaf/stone-3.3.1.tar.gz", hash = "sha256:4ef0397512f609757975f7ec09b35639d72ba7e3e17ce4ddf399578346b4cb50", size = 190888, upload-time = "2022-01-25T21:32:16.729Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/5c/92/d0c83f63d3518e5f0b8a311937c31347349ec9a47b209ddc17f7566f58fc/stone-3.3.1-py3-none-any.whl", hash = "sha256:e15866fad249c11a963cce3bdbed37758f2e88c8ff4898616bc0caeb1e216047", size = 162257, upload-time = "2022-01-25T21:32:15.155Z" },
 ]
 
 [[package]]
@@ -1500,23 +1212,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/ab/e2/e9a00f0ccb71718418230718b3d900e71a5d16e701a3dae079a21e9cd8f8/text-unidecode-1.3.tar.gz", hash = "sha256:bad6603bb14d279193107714b288be206cac565dfa49aa5b105294dd5c4aab93", size = 76885, upload-time = "2019-08-30T21:36:45.405Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a6/a5/c0b6468d3824fe3fde30dbb5e1f687b291608f9473681bbf7dabbf5a87d7/text_unidecode-1.3-py2.py3-none-any.whl", hash = "sha256:1311f10e8b895935241623731c2ba64f4c455287888b18189350b67134a822e8", size = 78154, upload-time = "2019-08-30T21:37:03.543Z" },
-]
-
-[[package]]
-name = "tomli"
-version = "2.3.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/52/ed/3f73f72945444548f33eba9a87fc7a6e969915e7b1acc8260b30e1f76a2f/tomli-2.3.0.tar.gz", hash = "sha256:64be704a875d2a59753d80ee8a533c3fe183e3f06807ff7dc2232938ccb01549", size = 17392, upload-time = "2025-10-08T22:01:47.119Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ff/b7/40f36368fcabc518bb11c8f06379a0fd631985046c038aca08c6d6a43c6e/tomli-2.3.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:d7d86942e56ded512a594786a5ba0a5e521d02529b3826e7761a05138341a2ac", size = 154891, upload-time = "2025-10-08T22:01:09.082Z" },
-    { url = "https://files.pythonhosted.org/packages/f9/3f/d9dd692199e3b3aab2e4e4dd948abd0f790d9ded8cd10cbaae276a898434/tomli-2.3.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:73ee0b47d4dad1c5e996e3cd33b8a76a50167ae5f96a2607cbe8cc773506ab22", size = 148796, upload-time = "2025-10-08T22:01:10.266Z" },
-    { url = "https://files.pythonhosted.org/packages/60/83/59bff4996c2cf9f9387a0f5a3394629c7efa5ef16142076a23a90f1955fa/tomli-2.3.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:792262b94d5d0a466afb5bc63c7daa9d75520110971ee269152083270998316f", size = 242121, upload-time = "2025-10-08T22:01:11.332Z" },
-    { url = "https://files.pythonhosted.org/packages/45/e5/7c5119ff39de8693d6baab6c0b6dcb556d192c165596e9fc231ea1052041/tomli-2.3.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:4f195fe57ecceac95a66a75ac24d9d5fbc98ef0962e09b2eddec5d39375aae52", size = 250070, upload-time = "2025-10-08T22:01:12.498Z" },
-    { url = "https://files.pythonhosted.org/packages/45/12/ad5126d3a278f27e6701abde51d342aa78d06e27ce2bb596a01f7709a5a2/tomli-2.3.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:e31d432427dcbf4d86958c184b9bfd1e96b5b71f8eb17e6d02531f434fd335b8", size = 245859, upload-time = "2025-10-08T22:01:13.551Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/a1/4d6865da6a71c603cfe6ad0e6556c73c76548557a8d658f9e3b142df245f/tomli-2.3.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:7b0882799624980785240ab732537fcfc372601015c00f7fc367c55308c186f6", size = 250296, upload-time = "2025-10-08T22:01:14.614Z" },
-    { url = "https://files.pythonhosted.org/packages/a0/b7/a7a7042715d55c9ba6e8b196d65d2cb662578b4d8cd17d882d45322b0d78/tomli-2.3.0-cp312-cp312-win32.whl", hash = "sha256:ff72b71b5d10d22ecb084d345fc26f42b5143c5533db5e2eaba7d2d335358876", size = 97124, upload-time = "2025-10-08T22:01:15.629Z" },
-    { url = "https://files.pythonhosted.org/packages/06/1e/f22f100db15a68b520664eb3328fb0ae4e90530887928558112c8d1f4515/tomli-2.3.0-cp312-cp312-win_amd64.whl", hash = "sha256:1cb4ed918939151a03f33d4242ccd0aa5f11b3547d0cf30f7c74a408a5b99878", size = 107698, upload-time = "2025-10-08T22:01:16.51Z" },
-    { url = "https://files.pythonhosted.org/packages/77/b8/0135fadc89e73be292b473cb820b4f5a08197779206b33191e801feeae40/tomli-2.3.0-py3-none-any.whl", hash = "sha256:e95b1af3c5b07d9e643909b5abbec77cd9f1217e6d0bca72b0234736b9fb1f1b", size = 14408, upload-time = "2025-10-08T22:01:46.04Z" },
 ]
 
 [[package]]

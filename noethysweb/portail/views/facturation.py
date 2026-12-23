@@ -51,7 +51,7 @@ def imprimer_recu(request):
 import logging, decimal, sys, datetime, re, copy, json
 logger = logging.getLogger(__name__)
 from django.urls import reverse
-from django.http import JsonResponse, HttpResponse
+from django.http import JsonResponse, HttpResponse, Http404
 from django.utils.translation import gettext as _
 from django.views.generic import TemplateView
 from django.views.decorators.csrf import csrf_exempt
@@ -407,6 +407,9 @@ def effectuer_paiement_en_ligne(request):
 @require_http_methods(["POST"])
 def retour_payfip(request):
     logger.debug("Page RETOUR PAYFIP")
+    # Retour non signé : uniquement si PayFiP est le système de paiement choisi
+    if utils_portail.Get_dict_parametres().get("paiement_ligne_systeme") != "payfip":
+        raise Http404
 
     # Extraction des variables post
     data = request.POST
@@ -458,6 +461,9 @@ def retour_payfip(request):
 @require_http_methods(["POST"])
 def ipn_payzen(request):
     logger.debug("Page RETOUR IPN PAYZEN")
+    # Notification publique : uniquement si PayZen est le système de paiement choisi
+    if utils_portail.Get_dict_parametres().get("paiement_ligne_systeme") != "payzen":
+        raise Http404
 
     # Extraction des variables post
     data = request.POST
