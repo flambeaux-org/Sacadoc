@@ -262,7 +262,7 @@ class TestConsultationFacture:
         response = directeur_client.get(reverse("famille_factures_consulter", args=[famille.pk, facture.pk]))
         assert response.context["facture"] == facture
         assert set(response.context["view"].get_queryset()) == set(deux_journees)
-        assert "20,00" in response.context["stats"] or "20.00" in response.context["stats"]
+        assert response.context["stats"] == "<b>Total : 20.00 €</b>"
 
     def test_retirer_une_prestation_recalcule_le_total(self, directeur_client, famille_bureau, facture, deux_journees):
         famille, _t, _e = famille_bureau
@@ -527,7 +527,7 @@ class TestPortail:
         response = _portail_facturation(famille)
         assert response.context["liste_factures"] == [facture]
         assert response.context["liste_factures_impayees"] == [facture]
-        assert "20,00" in response.context["texte_impayes"] or "20.00" in response.context["texte_impayes"]
+        assert response.context["texte_impayes"] == "Il reste 1 facture à régler pour un total de <strong>20.00 €</strong>"
 
     def test_facture_reglee_n_est_plus_a_payer(self, directeur_client, famille_bureau, facture, deux_journees, cheque):
         famille, _t, _e = famille_bureau

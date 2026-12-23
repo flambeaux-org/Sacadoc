@@ -65,10 +65,10 @@ def _prestation(famille, activite, montant, individu=None, **kwargs):
 def _regler(famille, prestation, montant):
     reglement = Reglement.objects.create(
         famille=famille, date=datetime.date(2026, 3, 2), montant=montant,
-        mode=ModeReglement.objects.create(label="Chèque"),
-        payeur=Payeur.objects.create(famille=famille, nom=famille.nom),
-        compte=CompteBancaire.objects.create(nom="Compte courant"),
-        modelimp=ModeleImpression.objects.create(categorie="reglement", nom="Reçu"),
+        mode=ModeReglement.objects.get_or_create(label="Chèque")[0],
+        payeur=Payeur.objects.get_or_create(famille=famille, nom=famille.nom)[0],
+        compte=CompteBancaire.objects.get_or_create(nom="Compte courant")[0],
+        modelimp=ModeleImpression.objects.get_or_create(categorie="reglement", nom="Reçu")[0],
     )
     return Ventilation.objects.create(famille=famille, reglement=reglement, prestation=prestation, montant=montant)
 
