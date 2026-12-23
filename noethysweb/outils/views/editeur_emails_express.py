@@ -3,9 +3,10 @@
 #  Noethysweb, application de gestion multi-activités.
 #  Distribué sous licence GNU GPL.
 
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponseBadRequest
 from core.models import ModeleEmail, Mail, PieceJointe, Destinataire, Famille, Individu, Contact, AdresseMail, DocumentJoint
 from outils.utils import utils_email
+from core.utils import utils_fichiers
 from outils.forms.editeur_emails_express import Formulaire
 from django.shortcuts import render
 from django.contrib import messages
@@ -80,6 +81,10 @@ def Get_view_editeur_email(request):
     """ Renvoie l'éditeur d'emails dans un modal """
     # Récupère d'éventuelles données
     donnees = json.loads(request.POST.get("donnees"))
+
+    # Le nom du document vient du client : seul un document généré dans media/temp peut être joint
+    if "nom_fichier" in donnees and not utils_fichiers.Get_chemin_media(donnees["nom_fichier"], sous_repertoire="temp"):
+        return HttpResponseBadRequest("Document joint invalide")
 
     # Importation de la famille
     famille = Famille.objects.get(pk=donnees["idfamille"])

@@ -1,25 +1,26 @@
-from django.shortcuts import redirect
+from django.shortcuts import redirect, get_object_or_404
 from django.views import View
-from django.http import HttpResponseBadRequest
 from django.contrib import messages
 from core.models import QuestionnaireReponse, QuestionnaireQuestion, Activite, Individu, Inscription
+from core.views.base import CustomView
 from django.db.models import Q
 
 
-class liste_questionnaires_individus_modif_valid(View):
+class liste_questionnaires_individus_modif_valid(CustomView, View):
+    menu_code = "questionnaires_individus_modif"
+
     def post(self, request, *args, **kwargs):
         nb_reponses_modifiees = 0  # Compteur des réponses réellement modifiées
-        checkbox_groups = {}  # Dictionnaire pour stocker les groupes de cases à cocher
 
+        # Question et individus limités aux structures de l'utilisateur
         question_id = self.kwargs.get("categorie", None)
-        question = QuestionnaireQuestion.objects.get(pk=question_id) if question_id else None
-        activite_question = question.activite
-        if activite_question is None:
-           activites_accessibles = Activite.objects.filter(structure__in=self.request.user.structures.all())
-        else:
-            activites_accessibles = Activite.objects.filter(idactivite=activite_question.pk)
-            inscriptions_accessibles = Inscription.objects.filter(activite__in=activites_accessibles)
-            individus_inscrits = Individu.objects.filter(idindividu__in=inscriptions_accessibles.values('individu'))
+        structures = self.request.user.structures.all()
+        question = get_object_or_404(QuestionnaireQuestion, pk=question_id, structure__in=structures)
+        activites_accessibles = Activite.objects.filter(structure__in=structures)
+        if question.activite_id:
+            activites_accessibles = activites_accessibles.filter(idactivite=question.activite_id)
+        inscriptions_accessibles = Inscription.objects.filter(activite__in=activites_accessibles)
+        individus_inscrits = Individu.objects.filter(idindividu__in=inscriptions_accessibles.values('individu'))
 
         reponses = QuestionnaireReponse.objects.select_related("question", "individu").filter(Q(question=question_id,individu__in=individus_inscrits))
         reponse_ids = list(reponses.values_list('idreponse', flat=True))
@@ -35,7 +36,7 @@ class liste_questionnaires_individus_modif_valid(View):
             "liste_coches": "BooleanField2"
         }
 
-        classe = controle_to_classe.get(question.controle) if question else None
+        classe = controle_to_classe.get(question.controle)
 
         for reponse in QuestionnaireReponse.objects.filter(idreponse__in=reponse_ids):
             nouvelle_reponse = None  # Initialisation de la nouvelle valeur

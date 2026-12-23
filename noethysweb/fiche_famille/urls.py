@@ -167,6 +167,7 @@ urlpatterns = [
     path('individus/modifier_payeur', secure_ajax(famille_reglements.Modifier_payeur), name='ajax_modifier_payeur'),
     path('individus/on_selection_mode_reglement', secure_ajax(famille_reglements.On_selection_mode_reglement), name='ajax_on_selection_mode_reglement'),
     path('individus/get_ventilation', secure_ajax(famille_reglements.Get_ventilation), name='ajax_get_ventilation'),
+    path('individus/prestation_rapide', secure_ajax(famille_prestations.Prestation_rapide), name='ajax_prestation_rapide'),
     path('individus/recu_impression_pdf', secure_ajax(reglement_recu.Impression_pdf), name='ajax_recu_impression_pdf'),
     path('individus/facture_impression_pdf', secure_ajax(famille_voir_facture.Impression_pdf), name='ajax_facture_impression_pdf'),
     path('individus/attestation_impression_pdf', secure_ajax(famille_attestations.Impression_pdf), name='ajax_attestation_impression_pdf'),

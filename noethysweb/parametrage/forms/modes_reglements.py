@@ -36,15 +36,27 @@ class Formulaire(FormulaireBase, ModelForm):
         self.helper.label_class = 'col-md-2'
         self.helper.field_class = 'col-md-10'
 
+        # Un mode sans structure est un standard commun à toutes : seul le staff peut en créer.
+        if self.request and not self.request.user.is_staff:
+            self.fields["structure"].required = True
+            self.fields["structure"].empty_label = None
+            if self.request.user.structures.count() == 1:
+                self.fields["structure"].initial = self.request.user.structures.first()
+        else:
+            self.fields["structure"].required = False
+            self.fields["structure"].empty_label = "Toutes les structures"
+
         # Affichage
         self.helper.layout = Layout(
             Commandes(annuler_url="{% url 'modes_reglements_liste' %}"),
             Field("cropper_data"),
             Fieldset('Généralités',
                 Field('label'),
+                Field('structure'),
                 Field('type_comptable'),
                 Field('code_compta'),
                 Field('encaissement'),
+                Field('especes'),
             ),
             Fieldset("Image",
                 Field('image'),
