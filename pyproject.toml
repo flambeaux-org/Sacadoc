@@ -4,23 +4,12 @@ version = "0.1.0"
 description = "Sacadoc - Noethysweb, application de gestion multi-activités"
 requires-python = ">=3.10,<3.11"
 dependencies = [
-    "asgiref==3.6.0",
-    "attrs==23.1.0",
-    "beautifulsoup4==4.11.1",
-    "bleach==4.1.0",
-    "certifi==2023.5.7",
-    "cffi==1.15.1",
-    "charset-normalizer==3.1.0",
-    "click==8.1.3",
     "colorhash==1.2.1",
-    "cryptography==40.0.2",
     "django==4.2.30",
     "django-anymail==10.3",
-    "django-appconf==1.0.6",
     "django-axes==5.41.1",
     "django-cleanup==8.1.0",
     "django-crispy-forms==1.14.0",
-    "django-crontab==0.7.1",
     "django-cryptography==1.1",
     "django-csp==3.8",
     "django-datatable-view==2.1.6",
@@ -28,70 +17,31 @@ dependencies = [
     "django-debug-toolbar==4.4.6",
     "django-extensions==3.2.3",
     "django-formtools==2.4.1",
-    "django-ipware==4.0.2",
     "django-multiselectfield==0.1.13",
-    "django-ranged-response==0.2.0",
     "django-resized==1.0.3",
     "django-select2==7.11.1",
     "django-sn==0.8.11.9",
-    "django-storages==1.13.1",
     "django-turnstile==0.1.3",
     "django-upload-form==0.5.0",
     "dnspython==2.8.0",
     "docx-mailmerge2==0.8.0",
-    "dropbox==12.0.2",
     "eopayment==1.79",
-    "exceptiongroup==1.3.0",
-    "feedparser==6.0.10",
-    "freetype-py==2.3.0",
-    "greenlet==3.2.4",
     "gunicorn==23.0.0",
-    "idna==3.4",
-    "iniconfig==2.3.0",
-    "inotify==0.2.10",
-    "isodate==0.6.1",
     "jellyfish==0.8.9",
     "lxml==4.9.0",
-    "nose==1.3.7",
-    "numpy==1.24.3",
     "opencv-python==4.7.0.72",
-    "packaging==23.1",
     "pillow==11.1.0",
     "pillow-heif==1.4.0",
-    "platformdirs==3.5.1",
-    "playwright==1.64.1",
-    "pluggy==1.6.0",
-    "ply==3.11",
-    "pycairo==1.23.0",
-    "pycparser==2.21",
     "pycryptodome==3.10.4",
-    "pycryptodomex==3.17",
-    "pyee==13.0.0",
-    "pygments==2.19.2",
     "pypdf==5.1.0",
     "pystrich==0.9",
     "python-dateutil==2.8.2",
     "python-gnupg==0.4.7",
-    "python-slugify==8.0.4",
-    "pytz==2023.3",
     "reportlab==3.6.13",
     "requests==2.30.0",
-    "requests-file==1.5.1",
-    "requests-toolbelt==1.0.0",
-    "rlpycairo==0.2.0",
-    "sgmllib3k==1.0.0",
-    "six==1.16.0",
-    "soupsieve==2.4.1",
-    "sqlparse==0.4.4",
-    "stone==3.3.1",
     "stripe==14.3.0",
-    "tomli==2.3.0",
-    "typing-extensions==4.12.2",
-    "urllib3==2.0.2",
-    "webencodings==0.5.1",
     "xlrd==2.0.1",
     "xlsxwriter==3.1.9",
-    "zeep==4.2.1",
     # axes et formtools importent pkg_resources, retiré de setuptools 82
     "setuptools>=81,<82",
 ]
@@ -108,6 +58,7 @@ dev = [
     "faker==40.13.0",
     "inflection==0.5.1",
     "nodejs-wheel-binaries==24.14.1",
+    "playwright==1.64.1",
     "pytest==8.4.2",
     "pytest-base-url==2.1.0",
     "pytest-cov==7.1.0",
@@ -121,10 +72,6 @@ dev = [
     "types-pyyaml==6.0.12.20260518",
     "tzdata==2026.1 ; sys_platform == 'win32'",
 ]
-# Base MySQL en production : mysqlclient compile contre libmysqlclient, installé seulement dans l'image
-mysql = [
-    "mysqlclient==2.0.3",
-]
 
 [tool.uv]
 # Application Django lancée depuis noethysweb/, pas un paquet installable
@@ -132,8 +79,3 @@ package = false
 # uv 0.14 n'installe plus django-datatable-view (astral-sh/uv#23678)
 required-version = ">=0.13,<0.14"
 
-# Métadonnées statiques : `uv lock` résout mysqlclient sans le compiler (pas besoin de mysql_config)
-[[tool.uv.dependency-metadata]]
-name = "mysqlclient"
-version = "2.0.3"
-requires-dist = []
