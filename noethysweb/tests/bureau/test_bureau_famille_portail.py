@@ -179,6 +179,10 @@ class TestAjaxCodes:
         mdp = response.json()["mdp"]
         assert len(mdp) == 10
         assert _peut_se_connecter(famille.internet_identifiant, "MotDePasse1")
+        # Only a proposal: the stored password is unchanged until the form is saved
+        famille.refresh_from_db()
+        assert famille.internet_mdp == "MotDePasse1"
+        assert not _peut_se_connecter(famille.internet_identifiant, mdp)
 
     def test_envoyer_codes_prepare_les_champs_de_fusion(self, directeur_client, compte):
         famille, _t, _e = compte
