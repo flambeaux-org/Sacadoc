@@ -29,8 +29,11 @@ class CategorieForm(FormulaireBase, forms.ModelForm):
         self.helper.form_show_labels = False
 
         # Catégories
+        # Les catégories cochées "Compte lié à l'organisateur" étaient écartées ici, alors
+        # que le Suivi du budget affiche bien leur réalisé : on voyait l'argent passer
+        # dessus sans pouvoir leur donner un montant budgété. Même périmètre des deux côtés.
         condition_structure = Q(structure__in=self.request.user.structures.all()) | Q(structure__isnull=True)
-        self.fields["categorie"].queryset = ComptaCategorie.objects.filter(condition_structure, orga=False).order_by("nom")
+        self.fields["categorie"].queryset = ComptaCategorie.objects.filter(condition_structure).order_by("nom")
         self.fields["categorie"].label_from_instance = self.label_from_instance
 
         self.helper.layout = Layout(

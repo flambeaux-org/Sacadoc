@@ -11,6 +11,7 @@ from django.db.models import Q, Count
 from django.views.generic.detail import DetailView
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
+from parametrage.views.archive import Bouton_archive
 from core.models import Activite, Inscription, ResponsableActivite, Agrement, Groupe, Evenement, CategorieTarif, NomTarif, \
                         Unite, UniteRemplissage, Tarif, TarifLigne, CombiTarif, Ouverture, Remplissage, PortailPeriode, Structure, Utilisateur
 from core.views.base import CustomView
@@ -164,11 +165,7 @@ class Liste(Page, crud.Liste):
                 url_proc = reverse("desarchive_toggle_archive", args=[instance.pk])
                 help_text = "Désarchiver l'activité"
 
-            bouton_archive = f'''
-            <a href="{url_proc}" class="btn {css} btn-sm" title="{help_text}">
-                <i class="{icon}"></i> {label}
-            </a>
-            '''
+            bouton_archive = Bouton_archive(kwargs["view"].request, url_proc, css, icon, help_text)
             html.append(bouton_archive)
 
             return self.Create_boutons_actions(html)
