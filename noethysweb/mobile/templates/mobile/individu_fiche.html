@@ -1,0 +1,127 @@
+{% extends "mobile/base.html" %}
+
+{% block titre %}{{ titre_mobile }}{% endblock %}
+{% block entete %}{{ titre_mobile }}{% endblock %}
+
+{% block contenu %}
+
+    <fieldset class="m-section">
+        <legend>Identité</legend>
+        <p style="margin-bottom:.3rem;"><b>{{ individu.nom|upper }} {{ individu.prenom }}</b></p>
+        {% if individu.date_naiss %}
+            <p class="m-aide" style="margin-bottom:.3rem;">
+                Né(e) le {{ individu.date_naiss|date:"d/m/Y" }}
+                {% if individu.ville_naiss %} à {{ individu.ville_naiss }}{% endif %}
+            </p>
+        {% endif %}
+        {% if individu.rue_resid or individu.ville_resid %}
+            <p class="m-aide" style="margin-bottom:.3rem;">
+                {{ individu.rue_resid }}{% if individu.cp_resid %}, {{ individu.cp_resid }}{% endif %} {{ individu.ville_resid }}
+            </p>
+        {% endif %}
+        {% if individu.tel_mobile %}
+            <p style="margin-bottom:.3rem;"><a href="tel:{{ individu.tel_mobile }}">
+                <i class="fa fa-phone margin-r-5"></i>{{ individu.tel_mobile }}</a></p>
+        {% endif %}
+        {% if individu.mail %}
+            <p style="margin-bottom:0;"><a href="mailto:{{ individu.mail }}">
+                <i class="fa fa-envelope-o margin-r-5"></i>{{ individu.mail }}</a></p>
+        {% endif %}
+    </fieldset>
+
+    {% if informations or individu.allergies.all or individu.maladies.all or individu.dispmed.all or individu.regimes_alimentaires.all or individu.medecin %}
+        <fieldset class="m-section">
+            <legend><i class="fa fa-medkit margin-r-5"></i>Informations médicales</legend>
+
+            {% if individu.allergies.all %}
+                <p style="margin-bottom:.4rem;"><b>Allergies :</b>
+                    {% for item in individu.allergies.all %}{{ item.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                    {% if individu.allergies_detail %}<br><span class="m-aide">{{ individu.allergies_detail }}</span>{% endif %}
+                </p>
+            {% endif %}
+            {% if individu.maladies.all %}
+                <p style="margin-bottom:.4rem;"><b>Maladies :</b>
+                    {% for item in individu.maladies.all %}{{ item.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            {% endif %}
+            {% if individu.dispmed.all %}
+                <p style="margin-bottom:.4rem;"><b>Dispositifs médicaux :</b>
+                    {% for item in individu.dispmed.all %}{{ item.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                    {% if individu.dispmed_detail %}<br><span class="m-aide">{{ individu.dispmed_detail }}</span>{% endif %}
+                </p>
+            {% endif %}
+            {% if individu.regimes_alimentaires.all %}
+                <p style="margin-bottom:.4rem;"><b>Régimes alimentaires :</b>
+                    {% for item in individu.regimes_alimentaires.all %}{{ item.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            {% endif %}
+            {% if individu.medecin %}
+                <p style="margin-bottom:.4rem;"><b>Médecin :</b> {{ individu.medecin.nom }} {{ individu.medecin.prenom }}
+                    {% if individu.medecin.tel_cabinet %}
+                        — <a href="tel:{{ individu.medecin.tel_cabinet }}">{{ individu.medecin.tel_cabinet }}</a>
+                    {% endif %}
+                </p>
+            {% endif %}
+
+            {% for information in informations %}
+                <div style="border-top:1px solid #eee;padding-top:.5rem;margin-top:.5rem;">
+                    <b>{{ information.intitule }}</b>
+                    {% if information.categorie %}<span class="m-aide"> — {{ information.categorie.nom }}</span>{% endif %}
+                    {% if information.description %}<br>{{ information.description|linebreaksbr }}{% endif %}
+                    {% if information.traitement_medical %}
+                        <br><span class="text-danger"><i class="fa fa-exclamation-triangle margin-r-5"></i>Traitement médical</span>
+                        {% if information.description_traitement %}<br>{{ information.description_traitement|linebreaksbr }}{% endif %}
+                    {% endif %}
+                    {% if information.document %}
+                        <br><a href="{{ information.document.url }}" target="_blank">
+                            <i class="fa fa-paperclip margin-r-5"></i>Document joint</a>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </fieldset>
+    {% else %}
+        <p class="m-aide text-center">Aucune information médicale enregistrée.</p>
+    {% endif %}
+
+    {% if contacts %}
+        <fieldset class="m-section">
+            <legend>Contacts d'urgence</legend>
+            {% for contact in contacts %}
+                <p style="margin-bottom:.5rem;">
+                    <b>{{ contact.nom|upper }} {{ contact.prenom }}</b>
+                    {% if contact.lien %}<span class="m-aide"> — {{ contact.lien }}</span>{% endif %}
+                    {% if contact.tel_mobile %}
+                        <br><a href="tel:{{ contact.tel_mobile }}"><i class="fa fa-phone margin-r-5"></i>{{ contact.tel_mobile }}</a>
+                    {% endif %}
+                    {% if contact.tel_domicile %}
+                        <br><a href="tel:{{ contact.tel_domicile }}"><i class="fa fa-phone margin-r-5"></i>{{ contact.tel_domicile }}</a>
+                    {% endif %}
+                </p>
+            {% endfor %}
+        </fieldset>
+    {% endif %}
+
+    {% if familles or inscriptions %}
+        <details class="m-repli">
+            <summary>Famille et inscriptions</summary>
+            <div class="m-section">
+                {% for famille in familles %}
+                    <p style="margin-bottom:.3rem;"><b>{{ famille.nom }}</b>
+                        {% if famille.mail %}<br><a href="mailto:{{ famille.mail }}">{{ famille.mail }}</a>{% endif %}
+                    </p>
+                {% endfor %}
+                {% for inscription in inscriptions %}
+                    <p class="m-aide" style="margin-bottom:.2rem;">
+                        {{ inscription.activite.nom }}{% if inscription.groupe %} — {{ inscription.groupe.nom }}{% endif %}
+                    </p>
+                {% endfor %}
+            </div>
+        </details>
+    {% endif %}
+
+    <div class="m-actions">
+        <a class="btn btn-secondary" href="{{ url_retour }}">Retour</a>
+        <a class="btn btn-m-valider" href="{{ url_documents }}" target="_blank">
+            <i class="fa fa-file-pdf-o margin-r-5"></i>Fiche PDF{% if nbre_documents %} + {{ nbre_documents }} doc.{% endif %}
+        </a>
+    </div>
+
+{% endblock %}
