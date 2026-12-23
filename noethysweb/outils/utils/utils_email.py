@@ -16,7 +16,7 @@ from django.contrib import messages
 from email.mime.image import MIMEImage
 from email.headerregistry import Address
 from core.models import Mail, Organisateur, Famille
-from core.utils import utils_dates, utils_historique, utils_texte
+from core.utils import utils_dates, utils_historique, utils_texte, utils_fichiers
 
 
 class Validation_adresse():
@@ -180,17 +180,15 @@ def Envoyer_model_mail(idmail=None, request=None):
             except Exception as err:
                 logger.error("Erreur sur l'insertion d'une image intégrée dans un email : %s" % err)
 
-        # Rattachement des pièces jointes
-        for piece in mail.pieces_jointes.all():
-            with open(settings.MEDIA_ROOT + "/" + piece.fichier.name, "rb") as f:
+        # Rattachement des pièces jointes et des documents joints (uniquement des fichiers sous MEDIA_ROOT)
+        for fichier_joint in list(mail.pieces_jointes.all()) + list(destinataire.documents.all()):
+            chemin = utils_fichiers.Get_chemin_media(fichier_joint.fichier.name)
+            if not chemin:
+                logger.error("Pièce jointe refusée (hors du répertoire media) : %s" % fichier_joint.fichier.name)
+                continue
+            with open(chemin, "rb") as f:
                 contenu_fichier = f.read()
-            message.attach(piece.nom, contenu_fichier, mimetypes.guess_type(piece.fichier.name)[0])
-
-        # Rattachement des documents joints
-        for document in destinataire.documents.all():
-            with open(settings.MEDIA_ROOT + "/" + document.fichier.name, "rb") as f:
-                contenu_fichier = f.read()
-            message.attach(document.nom, contenu_fichier, mimetypes.guess_type(document.fichier.name)[0])
+            message.attach(fichier_joint.nom, contenu_fichier, mimetypes.guess_type(fichier_joint.fichier.name)[0])
 
         # Envoie le mail
         try:

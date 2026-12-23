@@ -76,7 +76,7 @@ urlpatterns = [
     path('individus/inscriptions_activite_lot', inscriptions_activite_lot.Liste.as_view(),name='inscriptions_activite_lot'),
     path('individus/inscriptions_activite_lot/<str:activite>', inscriptions_activite_lot.Liste.as_view(), name='inscriptions_activite_lot'),
     path('individus/inscriptions_activite_lot/<str:activite>/<str:groupe>/<str:tarif>', inscriptions_activite_lot.Liste.as_view(),name='inscriptions_activite_lot'),
-    path('individus/inscriptions_activite_lot/créer_plusieurs/<str:activite>/<str:groupe>/<str:tarif>/<str:listepk>', inscriptions_activite_lot.lancer_inscriptions, name='inscription_button'),
+    path('individus/inscriptions_activite_lot/créer_plusieurs/<str:activite>/<str:groupe>/<str:tarif>/<str:listepk>', inscriptions_activite_lot.Lancer_inscriptions.as_view(), name='inscription_button'),
 
     path('individus/inscriptions_activite/ajouter/<str:activite>', inscriptions_activite_liste.Ajouter.as_view(), name='inscriptions_activite_ajouter'),
     path('individus/inscriptions_activite/modifier/<str:activite>/<int:pk>', inscriptions_activite_liste.Modifier.as_view(), name='inscriptions_activite_modifier'),
