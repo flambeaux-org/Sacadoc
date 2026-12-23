@@ -5,8 +5,7 @@
 
 from django.views.generic import TemplateView
 from core.views.base import CustomView
-from django.conf import settings
-import os, codecs
+from outils.utils import utils_update
 
 
 class View(CustomView, TemplateView):
@@ -17,12 +16,6 @@ class View(CustomView, TemplateView):
         context = super(View, self).get_context_data(**kwargs)
         context['page_titre'] = "Notes de versions"
         context['box_titre'] = ""
-        context['box_introduction'] = "Voici les dernières modifications de Noethysweb :"
-        context['changelog'] = self.GetChangelog()
+        context['box_introduction'] = "Voici les dernières modifications de Sacadoc :"
+        context['changelog'] = utils_update.get_changelog()[1]
         return context
-
-    def GetChangelog(self):
-        fichier = codecs.open(os.path.join(settings.BASE_DIR, "versions.txt"), encoding='utf-8', mode="r")
-        changelog = fichier.read()
-        fichier.close()
-        return changelog

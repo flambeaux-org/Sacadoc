@@ -23,6 +23,63 @@
                 </div>
             </div>
 
+            {# Résultat de la page #}
+            {% if totaux %}
+                <div class="card card-primary card-outline">
+                    <div class="card-header with-border">
+                        <h3 class="card-title"><i class="fa fa-calculator margin-r-5"></i> Résultat</h3>
+                    </div>
+                    <div class="card-body" style="padding:10px;">
+                        <table class="table table-sm" style="margin-bottom:0;">
+                            <tr><td>Total des recettes</td><td class="text-right">{{ totaux.total_recettes }} €</td></tr>
+                            <tr><td>Total des dépenses</td><td class="text-right">{{ totaux.total_depenses }} €</td></tr>
+                            <tr class="bg-light">
+                                <td><b>Résultat du projet</b></td>
+                                <td class="text-right"><b>{{ totaux.resultat_projet }} €</b></td>
+                            </tr>
+                            {% if totaux.total_hors_bilan %}
+                                <tr><td class="text-muted">dont hors bilan (non compté)</td>
+                                    <td class="text-right text-muted">{{ totaux.total_hors_bilan }} €</td></tr>
+                            {% endif %}
+                            {% if totaux.total_encaissement %}
+                                <tr><td class="text-muted">dont {{ totaux.label_encaissement }}<br><small>hors comptes bancaires</small></td>
+                                    <td class="text-right text-muted">{{ totaux.total_encaissement }} €</td></tr>
+                            {% endif %}
+                            <tr><td colspan="2"><hr style="margin:4px 0;"></td></tr>
+                            <tr>
+                                <td>Solde bancaire des comptes{% if totaux.date_fin %}<br><small class="text-muted">au {{ totaux.date_fin|date:"d/m/Y" }}</small>{% endif %}</td>
+                                <td class="text-right">{{ totaux.solde_bancaire }} €</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                {% if totaux.comptes_sans_structure %}
+                    <div class="alert alert-warning" style="padding:10px;">
+                        <i class="fa fa-exclamation-triangle margin-r-5"></i>
+                        <b>Comptes sans structure</b> : leurs opérations ne figurent dans aucun bilan.
+                        Rattachez-les à une structure pour les inclure.
+                        <ul style="margin:6px 0 0 0; padding-left:18px;">
+                            {% for compte in totaux.comptes_sans_structure %}
+                                <li>{{ compte.nom }} : {{ compte.nbre_operations }} opération{{ compte.nbre_operations|pluralize }}, solde {{ compte.solde }} €</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+            {% endif %}
+
+            <p class="form-text">
+                <small>
+                    <i class="fa fa-info-circle"></i>
+                    <b>Résultat du projet</b> — périmètre complet : toutes les opérations des
+                    comptes sélectionnés, y compris ce qui ne transite pas par le compte
+                    bancaire (avances, sommes encaissées par le Mouvement).<br>
+                    <b>Solde bancaire</b> — périmètre bancaire : uniquement ce qui est réellement
+                    passé sur les comptes, depuis l'à-nouveau s'il est renseigné. C'est ce montant
+                    que rapproche la page <i>Vérification comptable</i>.
+                </small>
+            </p>
+
         </div>
 
         <div class="col-md-9">
@@ -38,6 +95,10 @@
 
                     <script>
                         var contenu_table = JSON.parse('{{ liste_lignes|escapejs }}');
+                        // Un bilan se lit d'un bloc : pas de pagination, sinon le SOLDE
+                        // GENERAL bascule en page 2 dès qu'il y a plus de 25 catégories.
+                        var affiche_pagination = false;
+                        var tree_state = "expanded";
                     </script>
 
                     <style>
@@ -144,7 +205,7 @@
             <!-- Card Règlements Encaissement -->
             <div class="card card-default mt-3">
                 <div class="card-header with-border">
-                    <h3 class="card-title"><i class="fa fa-file-text-o margin-r-5"></i> Détail des règlements encaissés par l'organisateur (pas comptabilisés dans le tableau)</h3>
+                    <h3 class="card-title"><i class="fa fa-file-text-o margin-r-5"></i> Détail des règlements encaissés par l'organisateur (comptabilisés en recettes)</h3>
                     <div class="card-tools">
                         <button type="button" class="btn btn-tool" data-card-widget="collapse" title="Réduire">
                             <i class="fa fa-minus"></i>
