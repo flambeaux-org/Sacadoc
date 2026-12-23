@@ -22,3 +22,26 @@ pytest tests/parametrage/test_ajout_organisateur.py::test_name -v
 ```
 
 The test suite uses `--nomigrations --reuse-db` by default (configured in `pyproject.toml`), so the test database schema is created once and reused across runs for speed.
+
+## Publier une version
+
+Le serveur exécute une image construite par GitHub Actions (`.github/workflows/build.yml`) et publiée sur
+`ghcr.io/flambeaux-org/sacadoc`. Une version se publie en poussant un tag **annoté**, dont le message sert de
+changelog (affiché dans « Mise à jour de l'application » et « Notes de versions ») :
+
+```bash
+git switch main && git pull
+git tag -a 2027.01.15 -m "- Ajout de ...
+- Correction de ..."
+git push origin 2027.01.15
+```
+
+- Format du numéro : `1.3.5.7.8` (historique) ou calendaire `2027.01.15`, `2027.01.15-2` pour une 2e version le même jour.
+  Toute version calendaire est considérée plus récente que les versions historiques.
+- La CI lance les tests, construit et signe l'image, puis crée la release GitHub : la version n'est proposée
+  aux administrateurs qu'une fois l'image disponible. Le texte de la release peut être corrigé ensuite sur GitHub.
+- Le bouton « Mettre à jour » dépose une demande lue par un agent sur le serveur (voir flbx-ansible) : il télécharge
+  l'image, sauvegarde la base, redémarre le conteneur et revient à la version précédente si le site ne répond plus.
+- Une image `:main` est aussi construite à chaque push sur `main` (version `0.0.0`, jamais proposée en mise à jour).
+
+Image locale : `podman build --build-arg SACADOC_VERSION=0.0.0 -t sacadoc .`

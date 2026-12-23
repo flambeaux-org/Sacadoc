@@ -14,8 +14,9 @@ from django.core.mail import EmailMultiAlternatives
 from django.db.models import Q
 from django.contrib import messages
 from email.mime.image import MIMEImage
+from email.headerregistry import Address
 from core.models import Mail, Organisateur, Famille
-from core.utils import utils_dates, utils_historique, utils_texte
+from core.utils import utils_dates, utils_historique, utils_texte, utils_fichiers
 
 
 class Validation_adresse():
@@ -159,7 +160,7 @@ def Envoyer_model_mail(idmail=None, request=None):
             html += "<br><hr><p style='font-size: 12px;'>Si vous ne souhaitez plus recevoir nos mails groupés, cliquez sur le lien suivant : <a href='%s'>Désinscription</a></p>" % Generation_lien_desinscription(request=request, idfamille=destinataire.famille_id, adresse=destinataire.adresse)
 
         # Création du message
-        message = EmailMultiAlternatives(subject=objet, body=utils_texte.Textify(html), from_email=mail.adresse_exp.adresse, to=[destinataire.adresse], connection=connection)
+        message = EmailMultiAlternatives(subject=objet, body=utils_texte.Textify(html), from_email=mail.adresse_exp.Get_from_email(), to=[destinataire.adresse], connection=connection)
         message.mixed_subtype = 'related'
         message.attach_alternative(html, "text/html")
 
@@ -179,17 +180,15 @@ def Envoyer_model_mail(idmail=None, request=None):
             except Exception as err:
                 logger.error("Erreur sur l'insertion d'une image intégrée dans un email : %s" % err)
 
-        # Rattachement des pièces jointes
-        for piece in mail.pieces_jointes.all():
-            with open(settings.MEDIA_ROOT + "/" + piece.fichier.name, "rb") as f:
+        # Rattachement des pièces jointes et des documents joints (uniquement des fichiers sous MEDIA_ROOT)
+        for fichier_joint in list(mail.pieces_jointes.all()) + list(destinataire.documents.all()):
+            chemin = utils_fichiers.Get_chemin_media(fichier_joint.fichier.name)
+            if not chemin:
+                logger.error("Pièce jointe refusée (hors du répertoire media) : %s" % fichier_joint.fichier.name)
+                continue
+            with open(chemin, "rb") as f:
                 contenu_fichier = f.read()
-            message.attach(piece.nom, contenu_fichier, mimetypes.guess_type(piece.fichier.name)[0])
-
-        # Rattachement des documents joints
-        for document in destinataire.documents.all():
-            with open(settings.MEDIA_ROOT + "/" + document.fichier.name, "rb") as f:
-                contenu_fichier = f.read()
-            message.attach(document.nom, contenu_fichier, mimetypes.guess_type(document.fichier.name)[0])
+            message.attach(fichier_joint.nom, contenu_fichier, mimetypes.guess_type(fichier_joint.fichier.name)[0])
 
         # Envoie le mail
         try:
@@ -253,7 +252,7 @@ def Envoyer_mail_test(request=None, dict_options={}):
         return "Connexion impossible au serveur de messagerie : %s" % err
 
     # Création du message
-    message = EmailMultiAlternatives(subject="Test de messagerie", body="Ceci est un message test.", from_email=dict_options["adresse"], to=[dict_options["adresse_destination"]], connection=connection)
+    message = EmailMultiAlternatives(subject="Test de messagerie", body="Ceci est un message test.", from_email=str(Address(display_name=(dict_options.get("nom_adresse") or "").strip(), addr_spec=dict_options["adresse"])), to=[dict_options["adresse_destination"]], connection=connection)
 
     # Envoie le mail
     try:
