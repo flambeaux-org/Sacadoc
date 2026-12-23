@@ -3,11 +3,13 @@
 #  Noethysweb, application de gestion multi-activités.
 #  Distribué sous licence GNU GPL.
 
-import json, time
+import json, time, logging
+logger = logging.getLogger(__name__)
 from django.http import JsonResponse
 from django.views.generic import TemplateView
 from core.views.base import CustomView
 from core.utils import utils_dates
+from comptabilite.utils import utils_compta
 from comptabilite.forms.edition_justifs import Formulaire
 import io
 from datetime import datetime
@@ -51,7 +53,11 @@ def Generer_pdf(request):
         date__gte=date_debut,
         date__lte=date_fin,
         document__isnull=False
-    ).exclude(document='').order_by('num_piece')
+    ).exclude(document='')
+
+    # Le numéro de pièce est un texte : un tri SQL donnerait 1, 10, 11, 2...
+    # On trie donc en Python, par valeur numérique.
+    operations = sorted(operations, key=utils_compta.Cle_tri_num_piece)
 
     if not operations:
         return JsonResponse({"erreur": "Aucun document trouvé pour cette période."}, status=404)
@@ -127,7 +133,7 @@ def Generer_pdf(request):
                 can.save()
                 writer.add_page(PdfReader(io.BytesIO(buffer_header.getvalue())).pages[0])
             except Exception as e:
-                print(f"Erreur traitement image {op.num_piece}: {e}")
+                logger.warning("Erreur traitement image %s : %s", op.num_piece, e)
 
         # Cas 2 : Le document est un PDF
         elif doc_name.endswith('.pdf'):
@@ -171,7 +177,7 @@ def Generer_pdf(request):
                         # Application du fond (En-tête + Cadre)
                         nouvelle_page.merge_page(header_page)
             except Exception as e:
-                print(f"Erreur traitement PDF {op.num_piece}: {e}")
+                logger.warning("Erreur traitement PDF %s : %s", op.num_piece, e)
 
     # --- ÉTAPE 3 : FINALISATION ET ENREGISTREMENT ---
     final_buffer = io.BytesIO()

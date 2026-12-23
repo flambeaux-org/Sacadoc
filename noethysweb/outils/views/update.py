@@ -9,7 +9,6 @@ from django.http import HttpResponseRedirect
 from django.urls import reverse_lazy
 from django.contrib import messages
 from outils.utils import utils_update
-from django.core.cache import cache
 
 
 class View(CustomView, TemplateView):
@@ -19,22 +18,15 @@ class View(CustomView, TemplateView):
     def get_context_data(self, **kwargs):
         context = super(View, self).get_context_data(**kwargs)
         context['page_titre'] = "Mise à jour de l'application"
-        version_disponible, changelog = utils_update.Recherche_update()
+        version_disponible, changelog = utils_update.get_changelog()
         context['version_disponible'] = version_disponible
         context['changelog'] = changelog
+        context['statut_update'] = utils_update.get_update_status()
+        context['update_en_cours'] = utils_update.is_update_in_progress()
+        context['update_possible'] = bool(utils_update.get_control_dir())
         return context
 
     def post(self, request):
-        # Lance la mise à jour
-        resultat = utils_update.Update()
-
-        # Supprime du cache la dernière recherche de mise à jour
-        cache.delete('last_check_update')
-
-        # Vérifie qu'au moins une réponse a été cochée
-        if resultat == True:
-            messages.add_message(self.request, messages.SUCCESS, "Mise à jour effectuée avec succès")
-        else:
-            messages.add_message(self.request, messages.ERROR, "Echec de la mise à jour")
-
+        succes, message = utils_update.Update(utilisateur=request.user)
+        messages.add_message(self.request, messages.SUCCESS if succes else messages.ERROR, message)
         return HttpResponseRedirect(reverse_lazy("update"))
