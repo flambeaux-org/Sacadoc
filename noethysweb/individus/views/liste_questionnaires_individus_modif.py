@@ -4,6 +4,7 @@
 #  Distribué sous licence GNU GPL.
 
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from core.models import QuestionnaireReponse, QuestionnaireQuestion, Activite, Inscription, Individu
 from core.views.customdatatable import CustomDatatable, Colonne
 from core.views import crud, liste_questionnaires_base
@@ -34,12 +35,12 @@ class Liste(Page, liste_questionnaires_base.Liste):
     def Get_customdatatable(self):
         lignes = []
         question_id = self.kwargs.get("categorie", None)
-        question = QuestionnaireQuestion.objects.get(pk=question_id) if question_id else None
-        activite_question = question.activite
-        if activite_question is None:
-            activites_accessibles = Activite.objects.filter(structure__in=self.request.user.structures.all())
-        else:
-            activites_accessibles = Activite.objects.filter(idactivite=activite_question.pk)
+        # Question et individus limités aux structures de l'utilisateur
+        structures = self.request.user.structures.all()
+        question = get_object_or_404(QuestionnaireQuestion, pk=question_id, structure__in=structures)
+        activites_accessibles = Activite.objects.filter(structure__in=structures)
+        if question.activite_id:
+            activites_accessibles = activites_accessibles.filter(idactivite=question.activite_id)
         inscriptions_accessibles = Inscription.objects.filter(activite__in=activites_accessibles)
         individus_inscrits = Individu.objects.filter(idindividu__in=inscriptions_accessibles.values('individu'))
         # Définition des classes de champ en fonction du contrôle

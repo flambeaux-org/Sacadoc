@@ -9,6 +9,7 @@ from django.urls import reverse_lazy, reverse
 from django.http import HttpResponseRedirect, HttpResponseBadRequest, HttpResponseForbidden
 from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.contrib.auth.decorators import user_passes_test
+from django.contrib.auth.views import redirect_to_login
 from reglements.utils import utils_ventilation
 from core.models import Prestation, Reglement, Ventilation, Inscription, Famille, Activite
 
@@ -40,6 +41,18 @@ def secure_ajax(function):
             logger.warning("User not authenticated while trying to access %s", request.path)
             return HttpResponseForbidden()
         # Vérifie que c'est un user de type utilisateur
+        if request.user.categorie != "utilisateur":
+            logger.warning("User not in categorie 'utilisateur' while trying to access %s", request.path)
+            return HttpResponseForbidden()
+        return function(request, *args, **kwargs)
+    return _function
+
+
+def secure_utilisateur(function):
+    """ Vues fonctions du bureau (hors AJAX) : connexion obligatoire et compte de type utilisateur """
+    def _function(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path(), login_url=reverse("connexion"))
         if request.user.categorie != "utilisateur":
             logger.warning("User not in categorie 'utilisateur' while trying to access %s", request.path)
             return HttpResponseForbidden()
