@@ -4,10 +4,27 @@
 #  Distribué sous licence GNU GPL.
 
 import importlib
-from django.apps import apps
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponseForbidden
+from django.shortcuts import get_object_or_404
 from django.template.context_processors import csrf
 from crispy_forms.utils import render_crispy_form
+
+# Seuls les formulaires utilisés par le widget Select_avec_commandes_advanced peuvent être appelés
+FORMULAIRES_AUTORISES = {
+    "parametrage.forms.comptes_comptables",
+    "parametrage.forms.comptes_bancaires",
+    "parametrage.forms.modes_reglements",
+    "parametrage.forms.avance",
+}
+
+
+def Peut_modifier(user, instance):
+    """ Objet d'une structure de l'utilisateur ; un objet commun (sans structure) est réservé au staff """
+    if user.is_superuser:
+        return True
+    if not hasattr(instance, "structure_id") or instance.structure_id is None:
+        return user.is_staff
+    return user.structures.filter(pk=instance.structure_id).exists()
 
 
 def Modifier(request):
@@ -15,12 +32,16 @@ def Modifier(request):
     champ_nom = request.POST.get("champ_nom", "nom")
 
     # Récupération du formulaire
-    module = importlib.import_module(request.POST.get("module_form", None))
-    module_form = getattr(module, "Formulaire")
+    nom_module = request.POST.get("module_form", None)
+    if nom_module not in FORMULAIRES_AUTORISES:
+        return HttpResponseForbidden()
+    module_form = getattr(importlib.import_module(nom_module), "Formulaire")
 
     # Récupération de l'instance
-    model = apps.get_model("core", module_form.Meta.model.__name__)
-    instance = model.objects.get(pk=int(request.POST["pk"])) if request.POST.get("pk", None) else None
+    model = module_form.Meta.model
+    instance = get_object_or_404(model, pk=int(request.POST["pk"])) if request.POST.get("pk", None) else None
+    if instance and not Peut_modifier(request.user, instance):
+        return HttpResponseForbidden()
 
     # Suppression
     if action == "supprimer":
