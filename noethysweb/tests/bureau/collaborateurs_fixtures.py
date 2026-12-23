@@ -98,3 +98,32 @@ def contrat(db, collab, poste):
     return ContratCollaborateur.objects.create(
         collaborateur=collab, type_poste=poste, date_debut=dans(-30), date_fin=dans(300)
     )
+
+
+def make_docx(chemin, champs):
+    """Crée un modèle Word minimal (un publipostage par champ) que mailmerge sait fusionner."""
+    import zipfile
+
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    rels = "http://schemas.openxmlformats.org/package/2006/relationships"
+    corps = "".join(
+        '<w:p><w:r><w:t xml:space="preserve">%s : </w:t></w:r><w:fldSimple w:instr=" MERGEFIELD  %s  \\* MERGEFORMAT ">'
+        "<w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>" % (c, c) for c in champs)
+    with zipfile.ZipFile(chemin, "w") as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                   '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
+                   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="%s"><Relationship Id="rId1" '
+                   'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' % rels)
+        z.writestr("word/document.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="%s"><w:body>%s<w:sectPr/></w:body></w:document>' % (ns, corps))
+        z.writestr("word/_rels/document.xml.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="%s"><Relationship Id="rId1" '
+                   'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>' % rels)
+        z.writestr("word/settings.xml", '<?xml version="1.0" encoding="UTF-8"?><w:settings xmlns:w="%s"/>' % ns)
+
+
+def texte_docx(chemin):
+    import re
+    import zipfile
+
+    return re.sub(r"<[^>]+>", " ", zipfile.ZipFile(chemin).read("word/document.xml").decode())
