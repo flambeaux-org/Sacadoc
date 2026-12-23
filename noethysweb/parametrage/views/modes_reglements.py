@@ -4,6 +4,7 @@
 #  Distribué sous licence GNU GPL.
 
 from django.urls import reverse_lazy, reverse
+from django.db.models import Q
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
 from core.models import ModeReglement
@@ -25,12 +26,24 @@ class Page(crud.Page):
         {"label": "Ajouter", "classe": "btn btn-success", "href": reverse_lazy(url_ajouter), "icone": "fa fa-plus"},
     ]
 
+    def get_queryset(self):
+        """ Objets modifiables ou supprimables.
+
+        Un mode sans structure est un standard commun : le modifier impacte toutes les
+        structures, donc seul le staff y touche. Les autres ne gèrent que les leurs.
+        """
+        conditions = Q(structure__in=self.request.user.structures.all())
+        if self.request.user.is_staff:
+            conditions |= Q(structure__isnull=True)
+        return ModeReglement.objects.filter(conditions)
+
 
 class Liste(Page, crud.Liste):
     model = ModeReglement
 
     def get_queryset(self):
-        return ModeReglement.objects.filter(self.Get_filtres("Q"))
+        # La liste montre aussi les standards communs, que seul le staff pourra modifier
+        return ModeReglement.objects.filter(self.Get_filtres("Q"), self.Get_condition_structure())
 
     def get_context_data(self, **kwargs):
         context = super(Liste, self).get_context_data(**kwargs)
@@ -43,17 +56,21 @@ class Liste(Page, crud.Liste):
         filtres = ['idmode', 'label']
 
         image = columns.DisplayColumn("Image", sources="image", processor='Get_image')
+        structure = columns.DisplayColumn("Structure", sources="structure", processor='Get_structure')
         actions = columns.TextColumn("Actions", sources=None, processor='Get_actions_standard')
 
         class Meta:
             structure_template = MyDatatable.structure_template
-            columns = ['idmode', 'label']
+            columns = ['idmode', 'label', 'structure']
             ordering = ['label']
 
         def Get_image(self, instance, **kwargs):
             if instance.image:
                 return """<img class='img-fluid img-thumbnail' style='max-height: 80px;' src='%s'>""" % instance.image.url
             return ""
+
+        def Get_structure(self, instance, **kwargs):
+            return instance.structure.nom if instance.structure else "Toutes les structures"
 
 
 class Ajouter(Page, crud.Ajouter):

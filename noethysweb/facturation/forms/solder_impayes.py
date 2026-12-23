@@ -29,6 +29,9 @@ class Formulaire(FormulaireBase, forms.Form):
         # Compte bancaire
         self.fields["compte"].queryset = CompteBancaire.objects.filter(Q(structure__in=self.request.user.structures.all()) | Q(structure__isnull=True)).order_by("nom")
 
+        # Modes communs à toutes les structures + ceux de la structure de l'utilisateur
+        self.fields["mode"].queryset = ModeReglement.Get_accessibles(self.request.user)
+
         self.helper.layout = Layout(
             Fieldset("Sélection des prestations",
                 Field("periode"),
