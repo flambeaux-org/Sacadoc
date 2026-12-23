@@ -493,8 +493,9 @@ class Supprimer(BaseView, DeleteView):
         return form_kwargs
 
     def get_form(self, form_class=None):
-        # Formulaire vide : les get_form_kwargs des vues filles (ex. rattachement) ne concernent pas la suppression
-        return (form_class or self.get_form_class())()
+        # Formulaire vide : les form_class/get_form_kwargs des vues filles ne concernent pas la suppression
+        from django.forms import Form
+        return Form()
 
     def post(self, request, *args, **kwargs):
         # Django 4 ne passe plus par delete() sur POST (FormMixin) : on garde le comportement 3.2
