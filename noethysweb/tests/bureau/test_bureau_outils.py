@@ -690,7 +690,8 @@ class TestSauvegardeEtMaintenance:
     def test_telechargement_de_la_base(self, directeur_client, tmp_path, settings):
         base = tmp_path / "db.sqlite3"
         base.write_bytes(b"SQLite format 3\x00contenu")
-        settings.DATABASES["default"] = {**settings.DATABASES["default"], "NAME": str(base)}
+        # Réaffecter tout DATABASES : modifier le dict en place fuiterait vers les tests suivants (non restauré)
+        settings.DATABASES = {**settings.DATABASES, "default": {**settings.DATABASES["default"], "NAME": str(base)}}
         response = directeur_client.get(reverse("sauvegarde_telecharger"))
         assert response.status_code == 200
         assert "sauvegarde_db.sqlite3" in response["Content-Disposition"]
