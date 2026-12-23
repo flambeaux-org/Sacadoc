@@ -720,3 +720,19 @@ class TestPagesAnonymes:
                                        "corriger_ventilation"])
     def test_pages_du_menu(self, directeur_client, organisateur, name):
         assert directeur_client.get(reverse(name)).status_code == 200
+
+
+@pytest.mark.django_db
+class TestMajMontantDepots:
+    def test_recalcule_le_total_de_chaque_depot(self, compta, reglement, activite):
+        from reglements.utils import utils_depots
+
+        depot = _depot(compta, activite, montant=Decimal("999"))
+        vide = _depot(compta, activite, nom="Vide", montant=Decimal("5"))
+        Reglement.objects.filter(pk=reglement.pk).update(depot=depot)
+        _reglement(compta, reglement.famille, Decimal("2.50"), depot=depot)
+        utils_depots.Maj_montant_depots()
+        depot.refresh_from_db()
+        vide.refresh_from_db()
+        assert depot.montant == Decimal("42.50")
+        assert not vide.montant
