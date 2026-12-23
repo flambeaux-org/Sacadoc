@@ -47,6 +47,18 @@ def secure_ajax(function):
     return _function
 
 
+def secure_utilisateur(function):
+    """ Vues fonctions du bureau (hors AJAX) : connexion obligatoire et compte de type utilisateur """
+    def _function(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return HttpResponseRedirect("%s?%s=%s" % (reverse("connexion"), REDIRECT_FIELD_NAME, request.path))
+        if request.user.categorie != "utilisateur":
+            logger.warning("User not in categorie 'utilisateur' while trying to access %s", request.path)
+            return HttpResponseForbidden()
+        return function(request, *args, **kwargs)
+    return _function
+
+
 def secure_ajax_portail(function):
     """ A associer aux requêtes AJAX """
     def _function(request, *args, **kwargs):

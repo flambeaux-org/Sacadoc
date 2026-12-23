@@ -6,11 +6,13 @@
 import os, io
 from django.conf import settings
 from django.urls import reverse_lazy, reverse
-from django.http import JsonResponse, HttpResponse
+from django.http import JsonResponse, HttpResponse, HttpResponseForbidden
+from django.shortcuts import get_object_or_404
 from datatableview.views import MultipleDatatableView
+from core.decorators import secure_utilisateur
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
-from core.models import Individu, Vaccin, Information, Medecin, TypeMaladie, Vaccin, Rattachement
+from core.models import Individu, Vaccin, Information, Medecin, TypeMaladie, Vaccin, Rattachement, Inscription
 from fiche_individu.forms.individu_information import Formulaire as Formulaire_information
 from fiche_individu.forms.individu_vaccin import Formulaire as Formulaire_vaccin
 from fiche_individu.forms.individu_medecin import Formulaire as Formulaire_medecin
@@ -18,12 +20,17 @@ from fiche_individu.views.individu import Onglet
 from individus.utils import utils_vaccinations, utils_impression_renseignements, utils_impression_renseignements_pieces
 
 
+@secure_utilisateur
 def Telecharger_pdf_medical(request, idfamille, idindividu):
     """ Génère un PDF complet des informations médicales de l'individu, avec les pièces jointes """
     from pypdf import PdfReader, PdfWriter
     from reportlab.lib.pagesizes import A4
 
-    individu = Individu.objects.get(pk=idindividu)
+    # Données de santé : uniquement pour une famille inscrite dans une structure de l'utilisateur
+    if not request.user.is_superuser and not Inscription.objects.filter(famille_id=idfamille, activite__structure__in=request.user.structures.all()).exists():
+        return HttpResponseForbidden()
+
+    individu = get_object_or_404(Individu, pk=idindividu)
     rattachement = Rattachement.objects.filter(individu=individu, famille_id=idfamille).first()
     if not rattachement:
         return HttpResponse("Rattachement introuvable", status=404)

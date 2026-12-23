@@ -85,8 +85,11 @@
 
                     // Gestion du clic sur le bouton
                     $("#inscrire_button").on("click", function () {
-                        var url = buildUrl();
-                        window.location.href = url;
+                        // POST + jeton CSRF : la création d'inscriptions ne doit pas être déclenchable par un simple lien
+                        var form = $("<form>", {method: "post", action: buildUrl()});
+                        form.append($("<input>", {type: "hidden", name: "csrfmiddlewaretoken", value: "{{ csrf_token }}"}));
+                        $("body").append(form);
+                        form.submit();
                     });
 
                     // Fonction pour recharger la page en fonction des sélections
