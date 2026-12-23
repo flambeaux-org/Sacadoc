@@ -225,6 +225,13 @@ def GetMenuPrincipal(organisateur=None, user=None):
     menu_registre.Add(code="registre_presence", titre="Remplir et exporter un registre de présence", icone="file-text-o")
     menu_registre.Add(code="config_registre_liste", titre="Configurer un registre de présence", icone="file-text-o")
 
+    menu_registre_personnel = menu_individus.Add(titre="Registre du personnel")
+    menu_registre_personnel.Add(code="registre_personnel", titre="Remplir le registre du personnel d'une activité", icone="file-text-o")
+    # Le paramétrage des listes et du barème est commun à toutes les structures : réservé au staff
+    menu_registre_personnel.Add(code="registre_personnel_fonctions_liste", titre="Fonctions dans l'équipe", icone="file-text-o", staff_only=True)
+    menu_registre_personnel.Add(code="registre_personnel_qualifications_liste", titre="Qualifications", icone="file-text-o", staff_only=True)
+    menu_registre_personnel.Add(code="baremes_urssaf_liste", titre="Barèmes URSSAF", icone="file-text-o", staff_only=True)
+
     # menu_inscriptions.Add(code="liste_inscriptions_refus", titre="Liste des inscriptions refusées", icone="file-text-o")
     # menu_inscriptions.Add(code="suivi_inscriptions", titre="Suivi des inscriptions", icone="file-text-o")
     # menu_inscriptions.Add(code="inscriptions_impression", titre="Imprimer des inscriptions", icone="file-text-o")
@@ -268,6 +275,10 @@ def GetMenuPrincipal(organisateur=None, user=None):
     #Pièces à diffuser
     menu_pieces_individus = menu_individus.Add(titre="Pièces à diffuser aux familles")
     menu_pieces_individus.Add(code="portail_documents_liste", titre="Paramétrage", icone="file-text-o")
+
+    # Bibliothèque de questions réutilisables dans les questionnaires et les formulaires
+    menu_infos_questions_standards = menu_individus.Add(titre="Questions standards")
+    menu_infos_questions_standards.Add(code="questions_standards_liste", titre="Bibliothèque de questions standards", icone="file-text-o", staff_only=True)
 
     # Questionnaires
     menu_infos_questionnaires = menu_individus.Add(titre="Questionnaires (informations durables) ")
@@ -467,9 +478,12 @@ def GetMenuPrincipal(organisateur=None, user=None):
     # Analyse
     menu_comptabilite_analyse = menu_comptabilite.Add(titre="Analyse")
     #menu_comptabilite_analyse.Add(code="suivi_tresorerie", titre="Suivi de la trésorerie", icone="file-text-o")
+    menu_comptabilite_analyse.Add(code="verification_compta_liste", titre="Vérification comptable", icone="file-text-o")
     menu_comptabilite_analyse.Add(code="suivi_compta", titre="Bilan financier", icone="file-text-o")
     menu_comptabilite_analyse.Add(code="suivi_budget", titre="Suivi du budget", icone="file-text-o")
     menu_comptabilite_analyse.Add(code="liste_ventilation", titre="Liste des opérations par catégorie", icone="file-text-o")
+    menu_comptabilite_analyse.Add(code="export_compta", titre="Export compta", icone="file-excel-o")
+    menu_comptabilite_analyse.Add(code="bilan_organisateur", titre="Bilan organisateur", icone="institution", staff_only=True)
 
 
     # Outils
@@ -509,6 +523,18 @@ def GetMenuPrincipal(organisateur=None, user=None):
     # ------------------------------------ Aide ------------------------------------
     menu_aide = menu.Add(code="aide_toc", titre="Aide", icone="support", toujours_afficher=True)
 
+    # ------------------------------------ Mobile ------------------------------------
+    # Espace dédié au téléphone : gabarit à part, pensé pour le pouce
+    menu_mobile = menu.Add(code="mobile_toc", titre="Mobile", icone="mobile")
+    menu_mobile_actions = menu_mobile.Add(titre="Depuis le téléphone")
+    menu_mobile_actions.Add(code="mobile_accueil", titre="Ouvrir l'espace mobile", icone="mobile")
+    menu_mobile_actions.Add(code="mobile_justificatifs", titre="Photographier des justificatifs", icone="camera")
+    menu_mobile_actions.Add(code="mobile_operation_ajouter", titre="Saisir une dépense ou une recette", icone="eur", args=["debit"])
+    menu_mobile_actions.Add(code="mobile_presence", titre="Pointer les présences", icone="check-square-o")
+    menu_mobile_actions.Add(code="mobile_individus", titre="Fiches et infos médicales", icone="id-card-o")
+    menu_mobile_actions.Add(code="mobile_article_ajouter", titre="Écrire un article", icone="newspaper-o")
+    menu_mobile_actions.Add(code="mobile_album_ajouter", titre="Publier des photos", icone="picture-o")
+
 
     # ---------------------------------- Plugins ----------------------------------
 
@@ -545,7 +571,7 @@ def GetMenuPrincipal(organisateur=None, user=None):
 
 
 class Menu():
-    def __init__(self, parent=None, code="", titre="", icone=None, url=None, user=None, toujours_afficher=False, compatible_demo=True, args=None):
+    def __init__(self, parent=None, code="", titre="", icone=None, url=None, user=None, toujours_afficher=False, compatible_demo=True, args=None, staff_only=False):
         self.parent = parent
         self.code = code
         self.titre = titre
@@ -556,6 +582,7 @@ class Menu():
         self.user = user
         self.toujours_afficher = toujours_afficher
         self.compatible_demo = compatible_demo
+        self.staff_only = staff_only
 
     def __repr__(self):
         return "<Menu '%s'>" % self.titre
@@ -563,8 +590,13 @@ class Menu():
     def GetParent(self):
         return self.parent
 
-    def Add(self, code="", titre="", icone="", url=None, toujours_afficher=False, compatible_demo=True, args=None):
-        menu = Menu(self, code=code, titre=titre, icone=icone, url=url, args=args, user=self.user, compatible_demo=compatible_demo, toujours_afficher=toujours_afficher)
+    def Add(self, code="", titre="", icone="", url=None, toujours_afficher=False, compatible_demo=True, args=None, staff_only=False):
+        menu = Menu(self, code=code, titre=titre, icone=icone, url=url, args=args, user=self.user, compatible_demo=compatible_demo, toujours_afficher=toujours_afficher, staff_only=staff_only)
+        # Entrée réservée aux membres du staff. Quand user vaut None (génération de la
+        # liste des permissions possibles), l'entrée est conservée pour que sa permission
+        # reste déclarée.
+        if staff_only and self.user and not self.user.is_staff:
+            return menu
         if not code or not self.user or toujours_afficher or code.endswith("_toc") or self.user.has_perm("core.%s" % code):
             self.children.append(menu)
         return menu

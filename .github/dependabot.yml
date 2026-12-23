@@ -10,3 +10,15 @@ updates:
     schedule:
       interval: "weekly"
     versioning-strategy: increase
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # uv 0.14 fails to install django-datatable-view (astral-sh/uv#23678)
+      - dependency-name: "astral-sh/uv"
+        versions: ["0.14.x"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
