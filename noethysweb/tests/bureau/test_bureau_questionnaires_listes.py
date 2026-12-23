@@ -298,10 +298,6 @@ class TestModificationGroupee:
         _valider(directeur_client, question, {"reponse_%d" % _id(question, enfant_a): "Géant"})
         assert _reponse(question, enfant_a) == "Moyen"
 
-    @pytest.mark.xfail(strict=True, raises=NameError, reason=(
-        "BUG: for a question without activity, the validation view never defines 'individus_inscrits' "
-        "(it is only set in the else branch): saving crashes with a NameError (500)."
-    ))
     def test_question_sans_activite(self, directeur_client, structure, deux_familles):
         (famille_a, enfant_a), _b = deux_familles
         question = _question_sans_activite(structure)
@@ -320,10 +316,6 @@ class TestModificationGroupee:
         html = _page_modif(directeur_client, question).content.decode()
         assert "onmouseover='alert(1)'" not in html
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG (security): the validation view is a plain django View with no login / category check: an "
-        "anonymous visitor can overwrite every answer of a question."
-    ))
     def test_validation_refusee_aux_anonymes(self, directeur_client, structure, activite, deux_familles):
         (famille_a, enfant_a), _b = deux_familles
         question = creer_question(directeur_client, structure, activite, "bloc_texte")
@@ -332,9 +324,6 @@ class TestModificationGroupee:
         _valider(Client(), question, {"reponse_%d" % _id(question, enfant_a): "Piratée"})
         assert _reponse(question, enfant_a) == "Vraie réponse"
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG (security): same view, a family account can overwrite other families' answers."
-    ))
     def test_validation_refusee_aux_familles(self, directeur_client, structure, activite, deux_familles):
         (famille_a, enfant_a), (famille_b, _enfant_b) = deux_familles
         question = creer_question(directeur_client, structure, activite, "bloc_texte")
