@@ -2,7 +2,17 @@ Sacadoc
 ==================
 https://sacadoc.flambeaux.org/utilisateur/ -> Espace directeurs
 https://sacadoc.flambeaux.org/ -> Espace famille
-Python 3.11
+Python 3.10
+
+## Installation
+
+Dépendances gérées par [uv](https://docs.astral.sh/uv/) **0.13** (0.14 n'installe plus django-datatable-view, astral-sh/uv#23678) :
+
+```bash
+uv sync                # dépendances + outils de dev dans .venv
+uv sync --group mysql  # + mysqlclient (nécessite libmysqlclient-dev)
+uv add <paquet>        # ajoute une dépendance (met à jour pyproject.toml et uv.lock)
+```
 
 ## Tests
 
@@ -21,7 +31,7 @@ pytest tests/parametrage/test_ajout_organisateur.py -v
 pytest tests/parametrage/test_ajout_organisateur.py::test_name -v
 ```
 
-The test suite uses `--nomigrations --reuse-db` by default (configured in `pyproject.toml`), so the test database schema is created once and reused across runs for speed.
+The test suite uses `--nomigrations --reuse-db` by default (configured in `pytest.ini`), so the test database schema is created once and reused across runs for speed.
 
 ## Publier une version
 
