@@ -702,15 +702,16 @@ class TestSauvegardeEtMaintenance:
     def test_mise_a_jour_affiche_la_version_disponible(self, directeur_client, monkeypatch):
         from outils.views import update
 
-        monkeypatch.setattr(update.utils_update, "Recherche_update", lambda: ("9.9.9", "Nouveautés"))
+        monkeypatch.setattr(update.utils_update, "get_changelog", lambda: ("9.9.9", "Nouveautés"))  # API de #211
         response = directeur_client.get(reverse("update"))
         assert (response.context["version_disponible"], response.context["changelog"]) == ("9.9.9", "Nouveautés")
 
-    @pytest.mark.parametrize("resultat, attendu", [(True, "Mise à jour effectuée avec succès"), (False, "Echec de la mise à jour")])
+    @pytest.mark.parametrize("resultat, attendu", [(True, "Mise à jour vers la version 9.9.9 demandée."), (False, "Aucune nouvelle version disponible.")])
     def test_lancer_la_mise_a_jour(self, directeur_client, monkeypatch, resultat, attendu):
         from outils.views import update
 
-        monkeypatch.setattr(update.utils_update, "Update", lambda: resultat)
+        # Depuis #211, Update(utilisateur) dépose une demande pour l'agent de l'hôte et renvoie (succès, message)
+        monkeypatch.setattr(update.utils_update, "Update", lambda utilisateur=None: (resultat, attendu))
         response = directeur_client.post(reverse("update"), follow=False)
         assert response.status_code == 302
         assert attendu in [str(m) for m in response.wsgi_request._messages]
