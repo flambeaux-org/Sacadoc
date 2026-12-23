@@ -66,6 +66,7 @@ MENU_CODE = {n: m or getattr(vc, "menu_code", None) for n, _kw, vc, _a, m in ROU
 REDIRECTIONS = {
     "cotisations_toc", "locations_toc", "consommations_toc", "collaborateurs_toc",  # empty menus -> accueil
     "liste_attente_traitement_automatique",  # runs the job then goes back to the waiting list
+    "mobile_presence",  # sans registre de présence pour la structure -> accueil mobile
 }
 # Need a query-string / session / filesystem the test does not have; covered elsewhere or not testable.
 IGNORES = {
@@ -148,12 +149,6 @@ class TestPagesSuperuser:
         else:
             assert response.status_code == 200, name
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=ValueError,
-        reason="BUG: outils/utils/utils_update.py:Recherche_update never checks the HTTP status; a 404 body "
-        "('404: Not Found') is parsed as a changelog and version.GetVersionTuple('') raises ValueError.",
-    )
     def test_accueil_survit_a_une_reponse_github_invalide(self, directeur_client, monkeypatch):
         """A 404 from raw.githubusercontent.com must not take the home page down."""
         from outils.utils import utils_update
