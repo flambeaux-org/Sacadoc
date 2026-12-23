@@ -9,6 +9,7 @@ from core.models import (
     Ecole,
     Ferie,
     Groupe,
+    ModeleEmail,
     ModeReglement,
     NomTarif,
     Secteur,
@@ -276,3 +277,67 @@ class TestPermissions:
 
         client.force_login(FamilleUtilisateurFactory())
         assert client.get(reverse("secteurs_liste")).status_code in (302, 403)
+
+
+@pytest.mark.django_db
+class TestModesReglements:
+    def test_cycle(self, directeur_client):
+        r = post_ajouter(directeur_client, "modes_reglements_ajouter", label="Chèque", numero_piece="NUM", nbre_chiffres=7)
+        assert_redirect(r)
+        mode = ModeReglement.objects.get(label="Chèque")
+        assert mode.numero_piece == "NUM"
+        url = reverse("modes_reglements_modifier", args=[mode.pk])
+        data = build_form_data(directeur_client.get(url).context["form"], label="Chèque vacances")
+        assert_redirect(directeur_client.post(url, data))
+        mode.refresh_from_db()
+        assert mode.label == "Chèque vacances"
+        assert_redirect(directeur_client.post(reverse("modes_reglements_supprimer", args=[mode.pk])))
+        assert not ModeReglement.objects.exists()
+
+    def test_label_obligatoire(self, directeur_client):
+        r = post_ajouter(directeur_client, "modes_reglements_ajouter", label="")
+        assert r.status_code == 200 and "label" in r.context["form"].errors
+
+
+@pytest.mark.django_db
+class TestModelesEmails:
+    def post_modele(self, client, categorie="saisie_libre", **kw):
+        url = reverse("modeles_emails_ajouter", args=[categorie])
+        form = client.get(url).context["form"]
+        data = build_form_data(form, **{"categorie": categorie, "objet": "Bonjour", "html": "<p>Texte</p>", **kw})
+        return client.post(url, data)
+
+    def test_creation_premier_modele_defaut_et_succes_url(self, directeur_client, structure):
+        r = self.post_modele(directeur_client, nom="Relance", structure=structure.pk)
+        assert_redirect(r)
+        assert r["Location"] == reverse("modeles_emails_liste", args=["saisie_libre"])
+        m = ModeleEmail.objects.get(nom="Relance")
+        assert m.defaut and m.structure == structure and m.categorie == "saisie_libre"
+
+    def test_nouveau_defaut_retire_l_ancien(self, directeur_client, structure):
+        self.post_modele(directeur_client, nom="Premier", structure=structure.pk)
+        assert_redirect(self.post_modele(directeur_client, nom="Second", structure=structure.pk, defaut="on"))
+        assert ModeleEmail.objects.get(nom="Second").defaut
+        assert not ModeleEmail.objects.get(nom="Premier").defaut
+
+    def test_objet_obligatoire(self, directeur_client):
+        r = self.post_modele(directeur_client, nom="Sans objet", objet="")
+        assert r.status_code == 200 and "objet" in r.context["form"].errors
+        assert not ModeleEmail.objects.exists()
+
+    def test_dupliquer_et_supprimer(self, directeur_client, structure):
+        m = ModeleEmail.objects.create(nom="Orig", categorie="saisie_libre", objet="o", html="<p>h</p>", structure=structure)
+        assert_redirect(directeur_client.post(reverse("modeles_emails_dupliquer", args=["saisie_libre", m.pk])))
+        copie = ModeleEmail.objects.get(nom="Copie de Orig")
+        assert copie.html == "<p>h</p>" and copie.pk != m.pk
+        assert_redirect(directeur_client.post(reverse("modeles_emails_supprimer", args=["saisie_libre", copie.pk])))
+        assert ModeleEmail.objects.filter(pk=m.pk).exists() and not ModeleEmail.objects.filter(pk=copie.pk).exists()
+
+    def test_liste_scopee_par_structure(self, directeur_client, structure):
+        from tests.unit.factories import StructureFactory
+
+        ModeleEmail.objects.create(nom="Mien", categorie="saisie_libre", objet="o", html="h", structure=structure)
+        ModeleEmail.objects.create(nom="Global", categorie="saisie_libre", objet="o", html="h", structure=None)
+        ModeleEmail.objects.create(nom="Autre", categorie="saisie_libre", objet="o", html="h", structure=StructureFactory())
+        noms = {m.nom for m in directeur_client.get(reverse("modeles_emails_liste", args=["saisie_libre"])).context["object_list"]}
+        assert noms == {"Mien", "Global"}
