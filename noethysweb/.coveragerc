@@ -1,0 +1,6 @@
+[run]
+# OpenCV (cv2) exécute ses config.py / config-3.py avec un nom relatif : coverage les rattache au répertoire courant,
+# ne les trouve pas et le rapport échoue. Le projet n'a aucun module de ce nom.
+omit =
+    */config.py
+    */config-3.py

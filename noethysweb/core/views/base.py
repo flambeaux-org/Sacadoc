@@ -3,7 +3,7 @@
 #  Noethysweb, application de gestion multi-activités.
 #  Distribué sous licence GNU GPL.
 
-import logging, json
+import logging, json, functools
 logger = logging.getLogger(__name__)
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Count, Q, OuterRef, Subquery
@@ -66,6 +66,13 @@ def Memorise_page_length(request):
     return JsonResponse({"success": True})
 
 
+@functools.lru_cache(maxsize=None)
+def Get_permissions_possibles():
+    """ Codes de toutes les permissions définies (menu, onglets des fiches...) """
+    from core.utils.utils_permissions import GetPermissionsPossibles
+    return frozenset(code for code, label in GetPermissionsPossibles())
+
+
 class CustomView(LoginRequiredMixin, UserPassesTestMixin): #, PermissionRequiredMixin):
     """ Implémente les données de la page : menus..."""
     menu_code = ""
@@ -76,11 +83,12 @@ class CustomView(LoginRequiredMixin, UserPassesTestMixin): #, PermissionRequired
     redirect_field_name = 'accueil'
 
     def test_func(self):
-        # Vérifie que l'utilisateur a une permission
+        # Vérifie que l'utilisateur a une permission. Pages CRUD sans menu_code : la permission de leur liste
+        # (url_liste), si elle existe. Les listes retirées du menu n'ont pas de permission : accès inchangé.
         menu_code = getattr(self, "menu_code", None)
+        if not menu_code and getattr(self, "url_liste", None) in Get_permissions_possibles():
+            menu_code = self.url_liste
         if menu_code and menu_code != "accueil" and not menu_code.endswith("_toc"):
-            if not menu_code and hasattr(self, "url_liste"):
-                menu_code = self.url_liste
             if not self.request.user.has_perm("core.%s" % menu_code):
                 logger.debug("Interdiction d'accéder à la page 'core.%s' : Pas de permission." % menu_code)
                 return False
