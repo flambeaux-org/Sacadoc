@@ -4,11 +4,15 @@ import datetime
 
 import pytest
 from core.models import (
+    Assureur,
+    Caisse,
     CategorieTarif,
     CategorieTravail,
     Ecole,
     Ferie,
     Groupe,
+    Regime,
+    TypeGroupeActivite,
     ModeleEmail,
     ModeReglement,
     NomTarif,
@@ -44,6 +48,8 @@ SIMPLES = [
     ("categories_travail", CategorieTravail, "nom", "Cadre", "Ouvrier", {}),
     ("ecoles", Ecole, "nom", "Ecole Jules Ferry", "Ecole Pasteur", {}),
     ("types_quotients", TypeQuotient, "nom", "QF CAF", "QF MSA", {}),
+    ("regimes", Regime, "nom", "Régime général", "MSA", {}),
+    ("assureurs", Assureur, "nom", "MAIF", "MACIF", {}),
     ("feries_fixes", Ferie, "nom", "Fête du travail", "Fête nationale", {"jour": 1, "mois": 5, "type": "fixe", "annee": 0}),
 ]
 
@@ -341,3 +347,26 @@ class TestModelesEmails:
         ModeleEmail.objects.create(nom="Autre", categorie="saisie_libre", objet="o", html="h", structure=StructureFactory())
         noms = {m.nom for m in directeur_client.get(reverse("modeles_emails_liste", args=["saisie_libre"])).context["object_list"]}
         assert noms == {"Mien", "Global"}
+
+
+@pytest.mark.django_db
+class TestCaissesEtGroupesActivites:
+    def test_caisse_liee_a_un_regime_protege_le_regime(self, directeur_client):
+        regime = Regime.objects.create(nom="Général")
+        assert_redirect(post_ajouter(directeur_client, "caisses_ajouter", nom="CAF 75", regime=regime.pk))
+        caisse = Caisse.objects.get(nom="CAF 75")
+        assert caisse.regime == regime
+        directeur_client.post(reverse("regimes_supprimer", args=[regime.pk]))
+        assert Regime.objects.filter(pk=regime.pk).exists()  # PROTECT
+        assert_redirect(directeur_client.post(reverse("caisses_supprimer", args=[caisse.pk])))
+        assert_redirect(directeur_client.post(reverse("regimes_supprimer", args=[regime.pk])))
+        assert not Regime.objects.exists()
+
+    def test_caisse_sans_regime_refusee(self, directeur_client):
+        r = post_ajouter(directeur_client, "caisses_ajouter", nom="CAF", regime="")
+        assert r.status_code == 200 and "regime" in r.context["form"].errors
+        assert not Caisse.objects.exists()
+
+    def test_type_groupe_activites_rattache_a_une_structure(self, directeur_client, structure):
+        assert_redirect(post_ajouter(directeur_client, "types_groupes_activites_ajouter", nom="Sport", structure=structure.pk))
+        assert TypeGroupeActivite.objects.get(nom="Sport").structure == structure
