@@ -176,3 +176,19 @@ def test_helloasso_autorise_cree_le_reglement(client, monkeypatch, checkout_hell
     retour_helloasso(client, monkeypatch, reponse_api)
     reglement = Reglement.objects.get()
     assert (reglement.famille, reglement.montant, reglement.observations) == (checkout_helloasso, D("40"), "HELLOASSO_7")
+
+
+# --- PayFiP / PayZen : retours publics désactivés quand le système n'est pas choisi ---------
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("route,donnees", [
+    ("retour_payfip", {"resultrans": "P", "refdet": "000123"}),
+    ("ipn_payzen", {"vads_trans_status": "AUTHORISED", "signature": "x", "vads_ctx_mode": "TEST", "vads_auth_result": "00"}),
+])
+def test_retours_payfip_payzen_inactifs_sans_systeme_configure(client, route, donnees):
+    from core.models import Paiement
+    famille = FamilleFactory()
+    Paiement.objects.create(famille=famille, systeme_paiement="payfip", idtransaction="000123", montant=D("50"))
+    assert client.post(reverse(route), donnees).status_code == 404
+    assert Paiement.objects.get().resultat is None
+    assert not Reglement.objects.exists()
