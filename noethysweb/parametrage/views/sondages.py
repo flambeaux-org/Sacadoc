@@ -13,7 +13,9 @@ from crispy_forms.utils import render_crispy_form
 from core.views.mydatatableview import MyDatatable, columns
 from core.views import crud
 from core.models import Sondage, SondagePage, SondageQuestion
+from core.utils import utils_questions_standards
 from parametrage.forms.sondages import Formulaire_sondage, Formulaire_page, Formulaire_question
+from parametrage.forms.questions_standards_inserer import Formulaire_formulaire as Formulaire_questions_standards
 
 
 def Get_form_page(request):
@@ -70,6 +72,28 @@ def Valid_form_question(request):
 
     instance = form.save()
     return JsonResponse({"succes": True, "id_page": instance.page_id, "id_question": instance.pk, "titre_question": instance.label, "nouvelle_question": question == None})
+
+
+def Get_form_questions_standards(request):
+    """ Formulaire de choix des questions standards à insérer dans une page """
+    idpage = int(request.POST.get("idpage", 0))
+    form = Formulaire_questions_standards(request=request, idpage=idpage)
+    return JsonResponse({"form_html": render_crispy_form(form, context=csrf(request))})
+
+
+def Valid_form_questions_standards(request):
+    idpage = int(request.POST.get("idpage", 0))
+    page = SondagePage.objects.get(pk=idpage)
+
+    form = Formulaire_questions_standards(request.POST, request=request, idpage=idpage)
+    if not form.is_valid():
+        liste_erreurs = ", ".join([str(erreur[0].message) for field, erreur in form.errors.as_data().items()])
+        return JsonResponse({"erreur": liste_erreurs}, status=401)
+
+    questions = utils_questions_standards.Inserer_dans_formulaire(
+        questions_standards=form.cleaned_data["questions"], page=page)
+    return JsonResponse({"succes": True, "id_page": idpage, "questions": [
+        {"id_question": question.pk, "titre_question": question.label} for question in questions]})
 
 
 def Supprimer_question(request):
