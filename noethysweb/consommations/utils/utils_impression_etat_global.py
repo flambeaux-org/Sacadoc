@@ -9,7 +9,7 @@ from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.pagesizes import A4, portrait, landscape
 from reportlab.lib import colors
-from core.utils import utils_dates, utils_impression, utils_infos_individus, utils_dictionnaires
+from core.utils import utils_dates, utils_impression, utils_infos_individus, utils_dictionnaires, utils_expression
 from core.models import Evenement, Regime, Vacance, Activite, Quotient, TarifLigne, Consommation, Famille, Individu
 
 
@@ -736,15 +736,14 @@ class Impression(utils_impression.Impression):
         for expression, remplacement in remplacements:
             formule = formule.replace(expression, remplacement)
 
-        # Unités
+        # Variables utilisables dans la formule (unités du jour comprises)
         dict_unites_date = self.dict_unites.get(date)
+        variables = {"debut": debut, "fin": fin, "duree": duree, "SI": SI, "datetime": datetime}
         for code_unite in REGEX_UNITES.findall(formule):
-            unite = dict_unites_date.get(code_unite, None)
-            setattr(self, code_unite, unite)
-            formule = formule.replace(code_unite, "self.%s" % code_unite)
+            variables[code_unite] = dict_unites_date.get(code_unite, None)
 
-        # Calcul de la formule
-        resultat = eval(formule)
+        # Calcul de la formule, sans accès libre à Python
+        resultat = utils_expression.Evaluer_formule(formule, variables, appels={"SI", "datetime.timedelta", "datetime.time"})
         if resultat == None :
             resultat = datetime.timedelta(minutes=0)
         if type(resultat) == int:

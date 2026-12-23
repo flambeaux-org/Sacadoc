@@ -1,0 +1,59 @@
+{% extends "core/box_in_page.html" %}
+{% load crispy_forms_tags %}
+{% load static %}
+{% load embed %}
+
+
+{% block contenu_page %}
+    {% embed 'core/box.html' %}
+        {% block box_titre %}{{ box_titre }}{% endblock %}
+        {% block box_introduction %}{{ box_introduction|safe }}{% endblock %}
+        {% block box_contenu %}
+
+            <form method="get" class="form-inline" style="margin-bottom:15px;">
+                <div class="input-group margin-r-5">
+                    <div class="input-group-prepend"><span class="input-group-text">Nom ou prénom</span></div>
+                    <input type="text" name="recherche" class="form-control" value="{{ recherche }}" autofocus
+                           placeholder="Saisissez au moins 2 caractères...">
+                </div>
+                <button type="submit" class="btn btn-primary margin-r-5">
+                    <i class="fa fa-search margin-r-5"></i> Rechercher
+                </button>
+                <a class="btn btn-default" href="{{ url_retour }}">Retour au registre</a>
+            </form>
+
+            {% if recherche %}
+                {% if resultats %}
+                    <table class="table table-striped table-sm">
+                        <thead>
+                            <tr>
+                                <th>Nom</th><th>Prénom</th><th>Date de naissance</th><th>Ville</th><th>Famille(s)</th><th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for resultat in resultats %}
+                                <tr>
+                                    <td>{{ resultat.individu.nom|upper }}</td>
+                                    <td>{{ resultat.individu.prenom }}</td>
+                                    <td>{{ resultat.individu.date_naiss|date:"d/m/Y"|default_if_none:"" }}</td>
+                                    <td>{{ resultat.individu.ville_resid|default_if_none:"" }}</td>
+                                    <td>{{ resultat.familles }}</td>
+                                    <td class="text-right">
+                                        <a class="btn btn-success btn-sm" href="{{ resultat.url_ajouter }}">
+                                            <i class="fa fa-plus margin-r-5"></i> Ajouter au registre
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <p class="text-muted">50 résultats au maximum sont affichés. Affinez la recherche si besoin.</p>
+                {% else %}
+                    <p class="text-muted">Aucune personne ne correspond à cette recherche.</p>
+                {% endif %}
+            {% endif %}
+
+        {% endblock box_contenu %}
+        {% block box_conclusion %}{% endblock %}
+    {% endembed %}
+{% endblock contenu_page %}

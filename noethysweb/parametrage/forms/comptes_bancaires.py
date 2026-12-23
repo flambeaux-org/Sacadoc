@@ -19,7 +19,7 @@ class Formulaire(FormulaireBase, ModelForm):
         model = CompteBancaire
         fields = ['nom', 'numero', 'defaut', 'raison', 'code_etab', 'code_guichet',
                   'cle_rib', 'cle_iban', 'iban', 'bic', 'code_ics', 'code_nne', "dft_titulaire",
-                  "dft_iban", 'structure']
+                  "dft_iban", 'structure', 'especes']
 
     def __init__(self, *args, **kwargs):
         super(Formulaire, self).__init__(*args, **kwargs)
@@ -43,6 +43,7 @@ class Formulaire(FormulaireBase, ModelForm):
             Fieldset('Généralités',
                 Field('nom'),
                 Field('defaut'),
+                Field('especes'),
             ),
             # Fieldset("Coordonnées bancaires",
             #     Field('numero'),
