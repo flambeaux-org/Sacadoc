@@ -104,13 +104,6 @@ class TestAuthorization:
             _post(client, prestation_stripe, "10")
         create.assert_not_called()
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "BUG: paiement_tpe.py:~46 - the prestation is looked up by pk only: any logged-in family can "
-            "open a Stripe/HelloAsso checkout for another family's prestation (IDOR). Expected 403/404."
-        ),
-    )
     def test_other_familles_prestation_is_refused(
         self, logged_client, other_famille, activite_stripe, stripe_compte
     ):
@@ -264,14 +257,6 @@ class TestValidation:
         response = _post(logged_client, prestation, "5")
         assert response.status_code == 400
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "BUG: paiement_tpe.py:~100 - float('nan') passes both `<` and `>` bound checks (comparisons are "
-            "False), so a NaN amount bypasses validation and crashes later (ValueError in int(nan*100)) -> 500/JSON error "
-            "instead of a clean 400 validation message."
-        ),
-    )
     def test_nan_montant_is_rejected_with_400(
         self, logged_client, prestation_stripe, stripe_compte
     ):
@@ -480,6 +465,7 @@ class TestStripeNonAjaxBranches:
 
     def _request(self, rf, prestation, montant):
         request = rf.post("/", {"id_prestation": prestation.pk, "montant": montant})
+        request.user = prestation.famille.utilisateur  # la route passe par secure_ajax_portail : famille connectée
         return request
 
     def test_form_post_redirects_to_stripe(self, rf, prestation_stripe, stripe_compte):
