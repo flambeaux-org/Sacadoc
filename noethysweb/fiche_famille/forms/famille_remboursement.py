@@ -42,6 +42,9 @@ class Formulaire(FormulaireBase, ModelForm):
         self.helper.label_class = 'col-md-2'
         self.helper.field_class = 'col-md-10'
 
+        # Modes communs à toutes les structures + ceux de la structure de l'utilisateur
+        self.fields['mode'].queryset = ModeReglement.Get_accessibles(self.request.user)
+
         # Date
         self.fields["date"].initial = datetime.date.today()
 

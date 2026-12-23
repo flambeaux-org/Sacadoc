@@ -6,6 +6,7 @@ import datetime
 import decimal
 import os
 import uuid
+from email.headerregistry import Address
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
@@ -296,6 +297,10 @@ class AdresseMail(models.Model):
             return "%s (%s)" % (self.adresse, self.get_moteur_display())
         return "Adresse mail"
 
+    def Get_from_email(self):
+        """ Retourne l'expéditeur au format 'Nom affiché <adresse>' (ou l'adresse seule si aucun nom n'est saisi) """
+        return str(Address(display_name=(self.nom_adresse or "").strip(), addr_spec=self.adresse))
+
     def Get_parametre(self, nom=""):
         try:
             dict_parametres = {param.split("==")[0]: param.split("==")[1] for param in self.parametres.split("##")}
@@ -524,6 +529,13 @@ class CompteBancaire(models.Model):
     dft_titulaire = models.CharField(verbose_name="Titulaire DFT", max_length=400, blank=True, null=True)
     dft_iban = encrypt(models.CharField(verbose_name="IBAN DFT", max_length=400, blank=True, null=True))
     structure = models.ForeignKey(Structure, verbose_name="Structure", on_delete=models.PROTECT, blank=True, null=True)
+    # Caisse : seul endroit où un règlement en espèces peut être encaissé
+    especes = models.BooleanField(verbose_name="Compte d'espèces (caisse)", default=False,
+                                  help_text="Cochez s'il s'agit d'une caisse recevant les règlements en espèces.")
+    date_anouveau = models.DateField(verbose_name="Date de départ du rapprochement", blank=True, null=True,
+                                     help_text="Les opérations antérieures à cette date sont considérées comme déjà rapprochées.")
+    solde_anouveau = models.DecimalField(verbose_name="Solde d'à-nouveau", max_digits=10, decimal_places=2, default=0,
+                                         help_text="Solde du relevé bancaire à la date de départ du rapprochement.")
 
     class Meta:
         db_table = 'comptes_bancaires'
@@ -564,7 +576,15 @@ class ModeReglement(models.Model):
     type_choix = [("banque", "Banque"), ("caisse", "Caisse")]
     type_comptable = models.CharField(verbose_name="Type comptable", max_length=100, choices=type_choix, default="banque", blank=True, null=True)
     code_compta = models.CharField(verbose_name="Code comptable", max_length=200, blank=True, null=True)
-    encaissement = models.BooleanField(verbose_name="Encaissé par l'organisateur", default=False, help_text="(n'est pas inclus dans la compta automatiquement)")
+    # Un règlement en espèces ne peut aller que sur un compte de caisse : sans ce
+    # repère, les espèces se retrouvaient mélangées au compte courant.
+    especes = models.BooleanField(verbose_name="Règlement en espèces", default=False,
+                                  help_text="Cochez pour les modes de règlement en liquide (espèces, monnaie).")
+    encaissement = models.BooleanField(verbose_name="Encaissé par l'organisateur", default=False, help_text="Ne passe pas par les comptes bancaires et ne se saisit pas en comptabilité, mais compté en recettes dans le Bilan financier et le Suivi du budget.")
+    # Sans structure, le mode est un standard commun, réservé au staff. Avec une structure,
+    # il n'est proposé qu'aux utilisateurs de celle-ci.
+    structure = models.ForeignKey(Structure, verbose_name="Structure", on_delete=models.PROTECT, blank=True, null=True,
+                                  help_text="Laissez vide pour proposer ce mode de règlement à toutes les structures.")
 
     class Meta:
         db_table = 'modes_reglements'
@@ -573,6 +593,13 @@ class ModeReglement(models.Model):
 
     def __str__(self):
         return self.label
+
+    @staticmethod
+    def Get_accessibles(user):
+        """ Modes communs à toutes les structures, plus ceux des structures de l'utilisateur """
+        return ModeReglement.objects.filter(
+            models.Q(structure__isnull=True) | models.Q(structure__in=user.structures.all())
+        ).order_by("label")
 
 
 class Emetteur(models.Model):
@@ -1832,7 +1859,7 @@ class Individu(models.Model):
     tel_domicile = encrypt(models.CharField(verbose_name=_("Tél domicile"), max_length=100, blank=True, null=True))
     tel_mobile = encrypt(models.CharField(verbose_name=_("Tél portable"), max_length=100, blank=True, null=True))
     tel_fax = encrypt(models.CharField(verbose_name=_("Fax personnel"), max_length=100, blank=True, null=True))
-    mail = encrypt(models.EmailField(verbose_name=_("Email personnel"), max_length=300, blank=True, null=True))
+    mail = models.EmailField(verbose_name=_("Email personnel"), max_length=300, blank=True)
     medecin = models.ForeignKey(Medecin, verbose_name=_("Médecin"), on_delete=models.PROTECT, blank=True, null=True)
     memo = models.TextField(verbose_name=_("Mémo"), blank=True, null=True)
     type_sieste = models.ForeignKey(TypeSieste, verbose_name=_("Sieste"), on_delete=models.PROTECT, blank=True, null=True)
@@ -2725,6 +2752,44 @@ class ModeleDocument(models.Model):
     def __str__(self):
         return self.nom
 
+
+
+class QuestionStandard(models.Model):
+    """ Bibliothèque de questions réutilisables.
+
+    Une question standard n'est pas une question posée : c'est un modèle que l'on recopie
+    dans un questionnaire (QuestionnaireQuestion) ou dans un formulaire (SondageQuestion).
+    L'insertion fait une copie indépendante, pour qu'une correction apportée ici plus tard
+    ne modifie pas une question à laquelle des familles ont déjà répondu.
+    """
+    idquestion_standard = models.AutoField(verbose_name="ID", db_column="IDquestion_standard", primary_key=True)
+    label = models.CharField(verbose_name="Intitulé de la question", max_length=250)
+    controle = models.CharField(verbose_name="Type de réponse", max_length=200, choices=[(ctrl["code"], ctrl["label"]) for ctrl in LISTE_CONTROLES_QUESTIONNAIRES])
+    choix = models.CharField(verbose_name="Choix", max_length=500, blank=True, null=True, help_text="Saisissez les choix possibles séparés par un point-virgule. Exemple : 'Bananes;Pommes;Poires'.")
+    texte_aide = models.CharField(verbose_name="Texte d'aide", max_length=500, blank=True, null=True, help_text="Vous pouvez saisir un texte d'aide qui apparaîtra sous le champ de saisie.")
+    ordre = models.IntegerField(verbose_name="Ordre", default=1, help_text="Ordre d'affichage dans la liste des questions standards.")
+    pour_questionnaires = models.BooleanField(verbose_name="Proposer dans les questionnaires", default=True, help_text="Cochez cette case pour pouvoir insérer cette question dans un questionnaire (informations durables).")
+    pour_formulaires = models.BooleanField(verbose_name="Proposer dans les formulaires", default=True, help_text="Cochez cette case pour pouvoir insérer cette question dans un formulaire (informations ponctuelles).")
+    obligatoire = models.BooleanField(verbose_name="Obligatoire dans les formulaires", default=False, help_text="Valeur proposée par défaut lors de l'insertion dans un formulaire.")
+    structure = models.ForeignKey(Structure, verbose_name="Structure", on_delete=models.PROTECT, blank=True, null=True, help_text="Laissez vide pour proposer cette question à toutes les structures.")
+
+    class Meta:
+        db_table = "questions_standards"
+        verbose_name = "question standard"
+        verbose_name_plural = "questions standards"
+        ordering = ["ordre", "label"]
+
+    def __str__(self):
+        return self.label
+
+    def Get_usages(self):
+        """ Libellé des usages cochés, pour l'affichage en liste """
+        usages = []
+        if self.pour_questionnaires:
+            usages.append("Questionnaires")
+        if self.pour_formulaires:
+            usages.append("Formulaires")
+        return ", ".join(usages) if usages else "Aucun"
 
 
 class QuestionnaireQuestion(models.Model):
@@ -4204,10 +4269,17 @@ class ComptaOperation(models.Model):
     virement = models.ForeignKey(ComptaVirement, verbose_name="Virement", on_delete=models.CASCADE, blank=True, null=True)
     document = models.FileField(verbose_name="Pièce justificative", storage=get_storage("justifs"), upload_to=get_uuid_path, blank=True, null=True)
     avance = models.ForeignKey(ComptaAvance, verbose_name="Avance", on_delete=models.PROTECT, blank=True, null=True)
+    # Opération miroir d'un règlement de famille : elle se modifie et se supprime depuis le
+    # règlement, jamais directement, sinon les deux divergent. Le lien se faisait auparavant
+    # par convention sur num_piece, ce qui laissait des opérations orphelines.
+    reglement = models.ForeignKey("Reglement", verbose_name="Règlement associé", on_delete=models.CASCADE,
+                                  blank=True, null=True, related_name="operations")
     remb_avance = models.IntegerField( verbose_name="Référence de régularisation", default=0, blank=True, null=True, help_text="Identifiant utilisé pour relier les opérations entre elles (ex: ID de régularisation)")
     regul_avance = models.BooleanField(verbose_name="Opération de régularisation d'avance", default=False)
     observation = models.CharField(verbose_name="Remarque", max_length=400, blank=True, null=True)
     pointage = models.BooleanField(verbose_name="Opération pointée", default=False)
+    verification = models.BooleanField(verbose_name="Opération vérifiée", default=False)
+
     class Meta:
         db_table = "compta_operations"
         verbose_name = "Opération de trésorerie"
@@ -4777,3 +4849,205 @@ class Pointage(models.Model):
     registre = models.ForeignKey(Registre, on_delete=models.CASCADE)
     individu = models.ForeignKey(Individu, on_delete=models.CASCADE)
     date_presence = models.DateField()
+
+
+# ------------------------------------------------------------------------------------
+#   Registre du personnel : l'équipe d'encadrement d'une activité (un registre par
+#   activité), repris du classeur Excel "modèle registre" utilisé jusqu'ici.
+# ------------------------------------------------------------------------------------
+
+class RegistrePersonnelFonction(models.Model):
+    idfonction = models.AutoField(verbose_name="ID", primary_key=True)
+    nom = models.CharField(verbose_name="Nom", max_length=200)
+    ordre = models.IntegerField(verbose_name="Ordre", default=1)
+    structure = models.ForeignKey(Structure, verbose_name="Structure associée", blank=True, null=True, on_delete=models.PROTECT)
+    # Assiettes forfaitaires URSSAF des animateurs et directeurs d'ACM, exprimées en nombre
+    # de SMIC horaires. Quand les deux sont renseignées, on retient la moins coûteuse.
+    urssaf_smic_semaine = models.DecimalField(verbose_name="Assiette forfaitaire hebdomadaire (en SMIC horaires)",
+                                              max_digits=6, decimal_places=2, default=0,
+                                              help_text="0 si cette fonction n'a pas de forfait hebdomadaire.")
+    urssaf_smic_jour = models.DecimalField(verbose_name="Assiette forfaitaire journalière (en SMIC horaires)",
+                                           max_digits=6, decimal_places=2, default=0,
+                                           help_text="0 si cette fonction n'a pas de forfait journalier.")
+
+    class Meta:
+        db_table = "registre_personnel_fonctions"
+        verbose_name = "fonction du registre du personnel"
+        verbose_name_plural = "fonctions du registre du personnel"
+        ordering = ["ordre", "nom"]
+
+    def __str__(self):
+        return self.nom
+
+
+class RegistrePersonnelQualification(models.Model):
+    # Les qualifications d'animation et de direction sont deux listes distinctes dans le
+    # classeur Excel ; "complementaire" couvre la colonne accolée (secourisme, baignade...).
+    CATEGORIE_ANIMATION = "animation"
+    CATEGORIE_DIRECTION = "direction"
+    CATEGORIE_COMPLEMENTAIRE = "complementaire"
+    CATEGORIES = [
+        (CATEGORIE_ANIMATION, "Animation"),
+        (CATEGORIE_DIRECTION, "Direction"),
+        (CATEGORIE_COMPLEMENTAIRE, "Qualification complémentaire"),
+    ]
+
+    idqualification = models.AutoField(verbose_name="ID", primary_key=True)
+    code = models.CharField(verbose_name="Code", max_length=20, help_text="Code figurant dans le registre (ex : AD, D12).")
+    nom = models.CharField(verbose_name="Libellé", max_length=200, blank=True, default="", help_text="Signification du code (ex : diplômé).")
+    categorie = models.CharField(verbose_name="Catégorie", max_length=20, choices=CATEGORIES, default=CATEGORIE_ANIMATION)
+    # Sert au décompte réglementaire de la synthèse des effectifs
+    diplome = models.BooleanField(verbose_name="Compte comme diplômé", default=False)
+    stagiaire = models.BooleanField(verbose_name="Compte comme stagiaire", default=False)
+    ordre = models.IntegerField(verbose_name="Ordre", default=1)
+    structure = models.ForeignKey(Structure, verbose_name="Structure associée", blank=True, null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = "registre_personnel_qualifications"
+        verbose_name = "qualification du registre du personnel"
+        verbose_name_plural = "qualifications du registre du personnel"
+        ordering = ["categorie", "ordre", "code"]
+
+    def __str__(self):
+        return "%s - %s" % (self.code, self.nom) if self.nom else self.code
+
+
+class RegistrePersonnel(models.Model):
+    idregistre_personnel = models.AutoField(verbose_name="ID", primary_key=True)
+    # Un seul registre par activité
+    activite = models.OneToOneField(Activite, verbose_name="Activité", on_delete=models.CASCADE, related_name="registre_personnel")
+    observations = models.TextField(verbose_name="Observations", blank=True, default="")
+    date_creation = models.DateTimeField(verbose_name="Date de création", auto_now_add=True)
+
+    class Meta:
+        db_table = "registre_personnel"
+        verbose_name = "registre du personnel"
+        verbose_name_plural = "registres du personnel"
+
+    def __str__(self):
+        return "Registre du personnel de %s" % self.activite
+
+    # L'en-tête du registre est toujours celui de l'activité : rien n'est recopié en base,
+    # une correction sur la fiche activité se répercute immédiatement sur le registre.
+    @property
+    def intitule(self):
+        return self.activite.nom
+
+    # Une activité sans dates est enregistrée du 01/01/1977 au 01/01/2999 : ce ne sont pas des dates de séjour
+    @property
+    def date_debut(self):
+        debut = self.activite.date_debut
+        return None if not debut or debut.year == 1977 else debut
+
+    @property
+    def date_fin(self):
+        fin = self.activite.date_fin
+        return None if not fin or fin.year == 2999 else fin
+
+    @property
+    def dates(self):
+        debut, fin = self.date_debut, self.date_fin
+        if debut and fin:
+            return "Du %s au %s" % (debut.strftime("%d/%m/%Y"), fin.strftime("%d/%m/%Y"))
+        if debut:
+            return "À partir du %s" % debut.strftime("%d/%m/%Y")
+        return ""
+
+    @property
+    def num_declaration(self):
+        return self.activite.num_decla or ""
+
+
+class RegistrePersonnelLigne(models.Model):
+    SEXES = [("M", "Masculin"), ("F", "Féminin")]
+    # Abrégés repris du classeur Excel
+    SITUATIONS_FAMILLE = [
+        ("Célib.", "Célibataire"), ("Mar.", "Marié(e)"), ("Div.", "Divorcé(e)"),
+        ("Veuf", "Veuf(ve)"), ("Pacsé", "Pacsé(e)"), ("Concub.", "Concubinage"),
+    ]
+
+    # Les données personnelles recopiées depuis la fiche individuelle y sont chiffrées : on les chiffre aussi ici
+    idligne = models.AutoField(verbose_name="ID", primary_key=True)
+    registre = models.ForeignKey(RegistrePersonnel, verbose_name="Registre", on_delete=models.CASCADE, related_name="lignes")
+    # Trace de la fiche d'origine quand la ligne a été rapatriée depuis une famille
+    individu = models.ForeignKey(Individu, verbose_name="Individu rattaché", blank=True, null=True, on_delete=models.SET_NULL)
+    ordre = models.IntegerField(verbose_name="N° d'ordre", default=1)
+    declare = models.BooleanField(verbose_name="Déclaré", default=False)
+
+    nom = models.CharField(verbose_name="Nom", max_length=200)
+    nom_marital = models.CharField(verbose_name="Nom marital", max_length=200, blank=True, default="")
+    surnom = models.CharField(verbose_name="Totem / Surnom", max_length=200, blank=True, default="")
+    prenom = models.CharField(verbose_name="Prénom", max_length=200, blank=True, default="")
+    sexe = models.CharField(verbose_name="Sexe", max_length=1, choices=SEXES, blank=True, default="")
+    date_naissance = encrypt(models.DateField(verbose_name="Date de naissance", blank=True, null=True))
+    departement_naissance = encrypt(models.CharField(verbose_name="Département de naissance", max_length=10, blank=True, default=""))
+    lieu_naissance = encrypt(models.CharField(verbose_name="Lieu de naissance", max_length=200, blank=True, default=""))
+    pays_naissance = models.CharField(verbose_name="Pays de naissance", max_length=200, blank=True, default="")
+    nationalite = models.CharField(verbose_name="Nationalité", max_length=200, blank=True, default="")
+    situation_famille = models.CharField(verbose_name="Situation de famille", max_length=20, choices=SITUATIONS_FAMILLE, blank=True, default="")
+    profession = encrypt(models.CharField(verbose_name="Profession", max_length=200, blank=True, default=""))
+
+    adresse = encrypt(models.CharField(verbose_name="Adresse", max_length=300, blank=True, default=""))
+    code_postal = encrypt(models.CharField(verbose_name="Code postal", max_length=20, blank=True, default=""))
+    ville = encrypt(models.CharField(verbose_name="Ville", max_length=200, blank=True, default=""))
+    tel_mobile = encrypt(models.CharField(verbose_name="Tél. mobile", max_length=100, blank=True, default=""))
+    mail = models.EmailField(verbose_name="E-mail", max_length=300, blank=True, default="")
+
+    date_arrivee = models.DateField(verbose_name="Date d'arrivée", blank=True, null=True)
+    date_depart = models.DateField(verbose_name="Date de départ", blank=True, null=True)
+
+    fonction = models.ForeignKey(RegistrePersonnelFonction, verbose_name="Fonction dans l'équipe", blank=True, null=True, on_delete=models.PROTECT)
+    qualification = models.ForeignKey(RegistrePersonnelQualification, verbose_name="Qualification", blank=True, null=True,
+                                      on_delete=models.PROTECT, related_name="lignes")
+    qualification_complementaire = models.ForeignKey(RegistrePersonnelQualification, verbose_name="Qualification complémentaire",
+                                                     blank=True, null=True, on_delete=models.PROTECT, related_name="lignes_complementaires")
+    num_secu = encrypt(models.CharField(verbose_name="N° de sécurité sociale", max_length=50, blank=True, default=""))
+    stop_abus = models.BooleanField(verbose_name="Stop abus", default=False)
+    observations = models.CharField(verbose_name="Observations", max_length=300, blank=True, default="")
+
+    class Meta:
+        db_table = "registre_personnel_lignes"
+        verbose_name = "ligne du registre du personnel"
+        verbose_name_plural = "lignes du registre du personnel"
+        ordering = ["ordre", "nom", "prenom"]
+
+    def __str__(self):
+        return "%s %s" % (self.nom.upper(), self.prenom)
+
+    @property
+    def nbre_jours(self):
+        """ Nombre de jours de présence, bornes incluses (comme la colonne du classeur) """
+        if not self.date_arrivee or not self.date_depart:
+            return None
+        nbre = (self.date_depart - self.date_arrivee).days + 1
+        return nbre if nbre > 0 else None
+
+
+class BaremeUrssaf(models.Model):
+    """
+    Barème de cotisations sur assiettes forfaitaires (animateurs et directeurs d'ACM).
+    Un barème par année : les taux et le SMIC changent chaque 1er janvier.
+    """
+    idbareme = models.AutoField(verbose_name="ID", primary_key=True)
+    annee = models.IntegerField(verbose_name="Année")
+    smic_horaire = models.DecimalField(verbose_name="SMIC horaire", max_digits=6, decimal_places=4, default=0)
+    taux_accident_travail = models.DecimalField(verbose_name="Accident du travail (%)", max_digits=7, decimal_places=4, default=0,
+                                                help_text="Taux propre au risque et au département de la structure.")
+    taux_deplafonne = models.DecimalField(verbose_name="Base déplafonnée (%)", max_digits=7, decimal_places=4, default=0)
+    taux_plafonne = models.DecimalField(verbose_name="Base plafonnée (%)", max_digits=7, decimal_places=4, default=0,
+                                        help_text="Taux patronaux vieillesse plafonnée + FNAL (moins de 20 salariés).")
+    taux_formation = models.DecimalField(verbose_name="Formation professionnelle et paritarisme (%)", max_digits=7, decimal_places=4, default=0)
+    structure = models.ForeignKey(Structure, verbose_name="Structure associée", blank=True, null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = "baremes_urssaf"
+        verbose_name = "barème URSSAF"
+        verbose_name_plural = "barèmes URSSAF"
+        ordering = ["-annee"]
+
+    def __str__(self):
+        return "Barème URSSAF %s" % self.annee
+
+    @property
+    def taux_total(self):
+        return (self.taux_accident_travail + self.taux_deplafonne + self.taux_plafonne + self.taux_formation)
