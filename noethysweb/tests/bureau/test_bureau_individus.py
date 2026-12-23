@@ -169,3 +169,74 @@ class TestEffacerFamilles:
 
     def test_liste_page(self, directeur_client, famille_bureau):
         assert directeur_client.get(reverse("effacer_familles")).status_code == 200
+
+
+def png_bytes(taille=(200, 200)):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", taille, (200, 100, 50)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+@pytest.mark.django_db
+class TestImportationPhotos:
+    @pytest.fixture(autouse=True)
+    def media(self, settings, tmp_path):
+        settings.MEDIA_ROOT = str(tmp_path)
+        return tmp_path
+
+    def envoyer(self, client, monkeypatch, visages):
+        """Envoie une image ; le détecteur OpenCV est simulé pour renvoyer `visages` (rectangles x, y, w, h)."""
+        import cv2
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        class FauxDetecteur:
+            def __init__(self, *a, **k):
+                pass
+
+            def detectMultiScale(self, *a, **k):
+                return visages
+
+        monkeypatch.setattr(cv2, "CascadeClassifier", FauxDetecteur)
+        fichier = SimpleUploadedFile("groupe.png", png_bytes(), content_type="image/png")
+        return client.post(reverse("ajax_importer_photos_individus"), {"files": fichier}, **AJAX)
+
+    def test_page_affichee(self, directeur_client):
+        assert directeur_client.get(reverse("importation_photos")).status_code == 200
+
+    def test_analyse_decoupe_un_portrait_par_visage(self, directeur_client, monkeypatch, media):
+        r = self.envoyer(directeur_client, monkeypatch, [(50, 50, 100, 100), (10, 10, 80, 80)])
+        assert r.status_code == 200 and r.json()["action"] == "redirect"
+        uuid_lot = r.json()["url"].rsplit("/", 1)[-1]
+        portraits = list((media / "temp" / uuid_lot).glob("*.jpg"))
+        assert len(portraits) == 2
+        # La page du lot affiche les portraits découpés
+        page = directeur_client.get(r.json()["url"])
+        assert page.status_code == 200 and len(page.context["liste_portraits"]) == 2
+
+    def test_analyse_sans_visage_ne_cree_aucun_portrait(self, directeur_client, monkeypatch, media):
+        r = self.envoyer(directeur_client, monkeypatch, [])
+        assert r.json()["action"] == "redirect"
+        assert list(media.glob("temp/*/*.jpg")) == []
+
+    def test_validation_affecte_la_photo_a_l_individu(self, directeur_client, monkeypatch, media):
+        r = self.envoyer(directeur_client, monkeypatch, [(50, 50, 100, 100)])
+        url = r.json()["url"]
+        uuid_lot = url.rsplit("/", 1)[-1]
+        portrait = next((media / "temp" / uuid_lot).glob("*.jpg"))
+        individu = IndividuFactory()
+        data = json.dumps([{"url": f"temp/{uuid_lot}/{portrait.name}", "idindividu": individu.pk}])
+        r = directeur_client.post(url, {"data": data})
+        assert r.status_code == 302 and r["Location"] == reverse("individus_toc")
+        individu.refresh_from_db()
+        assert individu.photo.name.replace("//", "/") == f"individus/{portrait.name}"
+        assert (media / "individus" / portrait.name).exists() and not portrait.exists()
+
+    def test_get_individus_recherche_select2(self, directeur_client):
+        IndividuFactory(nom="LEBLANC", prenom="Zoé")
+        IndividuFactory(nom="AUTRE", prenom="Max")
+        r = directeur_client.get(reverse("ajax_importation_photos_get_individus"), {"term": "leblan"}, **AJAX)
+        assert [x["text"] for x in r.json()["results"]] == [Individu.objects.get(nom="LEBLANC").Get_nom()]
