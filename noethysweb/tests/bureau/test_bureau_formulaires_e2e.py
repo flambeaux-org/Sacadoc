@@ -249,7 +249,7 @@ class TestReponseFamille:
     def test_formulaire_d_une_structure_sans_inscription_absent(self, directeur_client, famille_bureau):
         from tests.unit.factories import UtilisateurFactory
 
-        famille, _t, _e = famille_bureau
+        famille, _t, enfant = famille_bureau
         voisine = StructureFactory()
         collegue = UtilisateurFactory(username="voisin")
         collegue.structures.add(voisine)
@@ -258,6 +258,11 @@ class TestReponseFamille:
         sondage = _creer_formulaire(client_voisin, voisine, titre="Formulaire voisin")
         codes = [s["code"] for s in _sondages_a_completer(_portail(famille))["sondages_individu"]]
         assert sondage.code not in codes
+
+        # Témoin : une fois l'enfant inscrit à une activité de cette structure, le formulaire est proposé
+        InscriptionFactory(famille=famille, individu=enfant, activite=ActiviteFactory(structure=voisine))
+        codes = [s["code"] for s in _sondages_a_completer(_portail(famille))["sondages_individu"]]
+        assert sondage.code in codes
 
     def test_introduction_ne_propose_que_les_enfants(self, famille_bureau, formulaire_complet):
         famille, _t, enfant = famille_bureau
