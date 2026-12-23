@@ -831,8 +831,7 @@ class TestImpressionEtEmail:
     @pytest.mark.xfail(strict=True, raises=AttributeError, reason=(
         "BUG: utils_inscriptions.Inscriptions.GetDonneesImpression() reads inscription.tarif_id / "
         "inscription.tarif, but Inscription only has a 'tarifs' M2M: printing or emailing any inscription "
-        "crashes (500). Note: Impression_pdf() also never checks that the ticked inscriptions belong to the "
-        "director's structures."
+        "crashes (500)."
     ))
     @pytest.mark.parametrize("url_name", ["ajax_inscriptions_impression_pdf", "ajax_inscriptions_email_pdf"])
     def test_generation_du_pdf(self, directeur_client, inscrit, modele_inscription, url_name):
@@ -843,3 +842,20 @@ class TestImpressionEtEmail:
             "form_modele": json.dumps({"modele": modele_inscription.pk}),
         }, **AJAX)
         assert response.status_code == 200
+
+    @pytest.mark.xfail(strict=True, raises=(AttributeError, AssertionError), reason=(
+        "BUG: Impression_pdf() never checks that the ticked inscriptions belong to the director's "
+        "structures (today it crashes earlier on the tarif_id AttributeError, see test_generation_du_pdf)."
+    ))
+    @pytest.mark.parametrize("url_name", ["ajax_inscriptions_impression_pdf", "ajax_inscriptions_email_pdf"])
+    def test_generation_du_pdf_refusee_pour_une_autre_structure(self, directeur_client, camp_voisin,
+                                                                modele_inscription, url_name):
+        activite, groupe, _tarif = camp_voisin
+        famille, individu = _autre_famille()
+        inscription = Inscription.objects.create(famille=famille, individu=individu, activite=activite,
+                                                 groupe=groupe, date_debut=datetime.date(2026, 1, 1))
+        response = directeur_client.post(reverse(url_name), {
+            "inscriptions_cochees": json.dumps([inscription.pk]),
+            "form_modele": json.dumps({"modele": modele_inscription.pk}),
+        }, **AJAX)
+        assert response.status_code in (401, 403)
