@@ -39,7 +39,7 @@ class Formulaire_creation(FormulaireBase, forms.Form):
                 import jellyfish
                 scores = []
                 for modele in PesModele.objects.all():
-                    scores.append((jellyfish.jaro_distance(modele.nom.lower(), nom_lot.lower()), modele))
+                    scores.append((jellyfish.jaro_similarity(modele.nom.lower(), nom_lot.lower()), modele))
                 if scores:
                     self.fields["modele"].initial = max(scores)[1]
 

@@ -6,7 +6,7 @@
 from django.core.management.base import BaseCommand
 from django.core.management import call_command
 from django.conf import settings
-from distutils.dir_util import copy_tree
+from shutil import copytree
 import io, os
 
 
@@ -17,7 +17,7 @@ class Command(BaseCommand):
         nom_fichier = "core/static/defaut/core.json"
 
         # Copie les images dans le répertoire media
-        copy_tree("core/static/defaut/to_media", os.path.join(settings.BASE_DIR, "media"))
+        copytree("core/static/defaut/to_media", os.path.join(settings.BASE_DIR, "media"), dirs_exist_ok=True)
 
         # Fermeture de toutes les connexions à la base
         from django import db
