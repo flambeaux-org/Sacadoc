@@ -11,7 +11,7 @@ FROM ${PYTHON_IMAGE} AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /bin/uv
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends build-essential pkg-config default-libmysqlclient-dev libcairo2-dev && \
+    apt-get install -y --no-install-recommends build-essential && \
     rm -rf /var/lib/apt/lists/*
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -22,14 +22,14 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /build
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --group mysql
+RUN uv sync --frozen --no-dev
 
 # --- Image finale, sans les outils de build ---
 FROM ${PYTHON_IMAGE}
 
-# libgl1 et libglib2.0 : opencv (import de photos) ; libcairo2 : pycairo ; libmariadb3 : mysqlclient
+# libgl1 et libglib2.0 : opencv (import de photos)
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends libcairo2 libmariadb3 libgl1 libglib2.0-0t64 && \
+    apt-get install -y --no-install-recommends libgl1 libglib2.0-0t64 && \
     rm -rf /var/lib/apt/lists/*
 
 ENV VIRTUAL_ENV=/opt/venv \
