@@ -185,7 +185,7 @@ jobs:
 
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.10"
+          python-version: "3.12"
 
       - name: Install coverage
         run: python -m pip install "$(grep -o 'coverage==[0-9.]*' pyproject.toml)"
