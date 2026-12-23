@@ -5,8 +5,14 @@
 #########################################################################################
 #              FICHIER DE CONFIGURATION A MODIFIER SELON LES BESOINS
 #
+# Modèle du fichier settings_production.py monté par l'hôte dans le conteneur.
+# Ne contient que ce qui est propre au serveur ou secret : les réglages communs
+# (cache, sessions, expéditeur des emails...) sont dans settings.py.
+# La base de données, les médias et les fichiers statiques sont définis par les
+# variables d'environnement du conteneur (DATABASE_PATH, SACADOC_MEDIA_ROOT, SACADOC_STATIC_ROOT).
+#
 # Valeurs à personnaliser impérativement avant une mise en ligne :
-# SECRET_KEY, ALLOWED_HOSTS, URL_GESTION, DATABASES
+# SECRET_KEY, ADMINS, ALLOWED_HOSTS, TURNSTILE_SITEKEY, TURNSTILE_SECRET
 #
 #########################################################################################
 
@@ -32,6 +38,13 @@ MODE_DEMO = False
 DEBUG = False
 
 #########################################################################################
+# EMAILS : destinataires des rapports d'erreurs et serveur SMTP
+#########################################################################################
+
+ADMINS = [("Admin 1", "admin1@example.org"), ("Admin 2", "admin2@example.org")]
+EMAIL_HOST = "host.containers.internal"
+
+#########################################################################################
 # URLS : à personnaliser selon les souhaits
 # Il est fortement conseillé de définir une URL aléatoire pour le URL_GESTION
 # Et de définir une URL un peu plus complexe pour le URL_BUREAU
@@ -48,105 +61,30 @@ PORTAIL_ACTIF = True
 # Exemple : ALLOWED_HOSTS = ["127.0.0.1", "www.monsite.com"]
 #########################################################################################
 
-ALLOWED_HOSTS = []
-
-#########################################################################################
-# BASE DE DONNEES : Modifier si besoin (en cas d'utilisation de MySQL par exemple)
-# Le moteur par défaut SQLITE est à utiliser uniquement pour des tests en local.
-# Exemple : https://docs.djangoproject.com/fr/4.0/ref/databases/#connection-management
-#########################################################################################
-
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
-    }
-}
-
-#########################################################################################
-# SAUVEGARDES : Permet de générer et envoyer des sauvegardes chiffrées des données
-# vers un répertoire du serveur ou vers Dropbox.
-# Pour plus d'infos, consulter https://django-dbbackup.readthedocs.io/en/master/
-#########################################################################################
-
-# ID de la clé GPG pour le chiffrement de la sauvegarde
-# DBBACKUP_GPG_RECIPIENT = "XXXXXXXXX"
-
-# Pour un stockage de la sauvegarde sur le disque dur (Renseigner ci-dessous un répertoire existant)
-# DBBACKUP_STORAGE = "django.core.files.storage.FileSystemStorage"
-# DBBACKUP_STORAGE_OPTIONS = {"location": "C:/Users/XXXXXX/Desktop/sauvegardes/"}
-# DBBACKUP_CONNECTORS = {"default": {"dump_suffix": "--hex-blob"}}
-# DBBACKUP_CLEANUP_KEEP = 10
-# DBBACKUP_CLEANUP_KEEP_MEDIA = 10
-
-# Pour un stockage de la sauvegarde sur Dropbox (Renseigner ci-dessous le token de Dropbox)
-# 1. Connectez-vous à Dropbox et accédez à Developper Apps : https://www.dropbox.com/developers/apps
-# 2. Cliquez sur le bouton 'Create app' et saisissez un nom de votre choix. Ex : "Mes sauvegardes".
-# 3. Une fois l'appli créée, cochez les permissions files.metadata et files.content.
-# 4. Générez le token et copiez-le ci-dessous.
-# DBBACKUP_STORAGE = "storages.backends.dropbox.DropBoxStorage"
-# DBBACKUP_STORAGE_OPTIONS = {"oauth2_access_token": "XXXX", "app_key": "XXXX", "app_secret": "XXXX", "oauth2_refresh_token": "XXXX"}
-
-#########################################################################################
-# STOCKAGE DE DOCUMENTS
-# Indiquer le type de stockage souhaité pour chaque information :
-# Pour un stockage sur le disque dur (par défaut) : django.core.files.storage.FileSystemStorage
-# Pour un stockage sur Dropbox : storages.backends.dropbox.DropBoxStorage
-#########################################################################################
-
-# STORAGE_PROBLEME = "django.core.files.storage.FileSystemStorage"
-# STORAGE_PIECE = "django.core.files.storage.FileSystemStorage"
-# STORAGE_QUOTIENT = "django.core.files.storage.FileSystemStorage"
-# STORAGE_ASSURANCE = "django.core.files.storage.FileSystemStorage"
-# STORAGE_PHOTO = "django.core.files.storage.FileSystemStorage"
-# STORAGE_PIECE_COLLABORATEUR = "django.core.files.storage.FileSystemStorage"
-
-# Si l'un des champs ci-dessus utilise Dropbox, renseignez le token Dropbox ci-dessous :
-# DROPBOX_OAUTH2_TOKEN = "XXXXXXXXXXXXXXX"
-# DROPBOX_OAUTH2_REFRESH_TOKEN = "XXXXXXXXXXXXXXX"
-# DROPBOX_APP_KEY = "XXXXXXXXXXXXXXX"
-# DROPBOX_APP_SECRET = "XXXXXXXXXXXXXXX"
-
-#########################################################################################
-# CRONTAB (tâches planifiées)
-# Décommentez les lignes ci-dessous pour activer les tâches automatisées
-# et modifiez si besoin les horaires de déclenchement et le path python :
-#########################################################################################
-
-# CRONTAB_PYTHON_EXECUTABLE = "/usr/bin/python3.9"
-# CRONTAB_COMMAND_SUFFIX = '2>&1'
-# CRONJOBS = [
-#     ("* * * * *", "noethysweb.cron.Test_cron", ">> " + os.path.join(BASE_DIR, "debug_cron.log")) # Pour des tests
-#     ("00 23 * * *", "noethysweb.cron.Sauvegarder_db", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour sauvegarder la base de données
-#     ("25 23 * * *", "noethysweb.cron.Vider_rep_temp", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour purger le répertoire temp
-#     ("30 23 * * *", "noethysweb.cron.Sauvegarder_media", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour sauvegarde le répertoire media
-#     ("45 23 * * *", "noethysweb.cron.Traiter_attentes", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour traiter les réservations en attente
-#     ("50 23 * * *", "noethysweb.cron.Corriger_anomalies", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour corriger les anomalies
-#     ("00 03 * * *", "noethysweb.cron.Generer_taches", ">> " + os.path.join(BASE_DIR, "debug_cron.log")), # Pour générer les tâches récurrentes
-# ]
+ALLOWED_HOSTS = ["sacadoc.flambeaux.org"]
 
 #########################################################################################
 # SECURITE : Les paramètres par défaut conviendront généralement.
+# Nécessitent HTTPS : à ne pas reprendre dans settings.py (développement en http).
 #########################################################################################
 
 CSRF_COOKIE_SECURE = True
-CSRF_COOKIE_SAMESITE = 'Strict'
 SESSION_COOKIE_SECURE = True
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_SSL_REDIRECT = True
 X_FRAME_OPTIONS = 'DENY'
-SECURE_HSTS_SECONDS = 15768000
-SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
-SESSION_COOKIE_AGE = 60*60*12 # 12 heures
-SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+# No HSTS : already sent by nginx
+# SECURE_HSTS_SECONDS = 15768000
+# SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+# SECURE_HSTS_PRELOAD = True
 
+# CSP_REPORT_URI = ("https://csp report uri",)
 
-# Fichier de pid de gunicorn
-# à configurer si vous utilisez ce serveur et souhaitez automatiser le reload du serveur lors des mises à jour
-# GUNICORN_PIDFILE = os.path.join(BASE_DIR, "..","gunicorn.pid")
+#########################################################################################
+# TURNSTILE : captcha Cloudflare
+#########################################################################################
 
-# Turnstile Captcha
 TURNSTILE_SITEKEY = '<your sitekey>'
 TURNSTILE_SECRET = '<your secret key>'
+TURNSTILE_ENABLE = True
