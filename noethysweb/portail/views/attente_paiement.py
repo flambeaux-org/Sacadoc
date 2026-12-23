@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 import logging
 import decimal
+from django.db import transaction
+from django.db.models import Sum, Value, DecimalField
+from django.db.models.functions import Coalesce
 import stripe
 import requests
 from django.shortcuts import redirect
@@ -11,7 +14,7 @@ from django.core import mail as djangomail
 from django.core.mail import EmailMultiAlternatives
 from core.models import (
     TokenHA, Prestation, HelloAssoConfig, CompteBancaire, Reglement, Ventilation, ComptaOperation,
-    ComptaVentilation, StripeCompte, Paiement, Organisateur, AdresseMail
+    ComptaVentilation, StripeCompte, Paiement, Organisateur, AdresseMail, Payeur
 )
 from core.utils import utils_portail
 from noethysweb import settings
@@ -124,7 +127,6 @@ class View(DjangoBaseView):
         ).order_by('-expires_at').first()
 
         if not token_entry:
-            print("Token non trouvé ou expiré")
             messages.error(request, "Token non trouvé ou expiré")
             return redirect('portail_facturation')
 
@@ -139,45 +141,35 @@ class View(DjangoBaseView):
         headers = {"Authorization": f"Bearer {token}"}
 
         try:
-            resp = requests.get(url, headers=headers)
+            resp = requests.get(url, headers=headers, timeout=30)
             resp.raise_for_status()
             data = resp.json()
-            print(data)
             order = data.get("order")
             if not order:
                 messages.info(request, "Paiement en attente...")
                 return redirect('portail_facturation')
-            print('ici')
             payments = order.get("payments", [])
-            if payments:
-                # HelloAsso met l'état ici : "Authorized" (vu dans ton debug)
-                payment_state = payments[0].get("state")
-                print(f"DEBUG: État du paiement trouvé = {payment_state}")
-                # 3. On vérifie l'état (insensible à la casse)
-                if str(payment_state).lower() in ["authorized", "success", "succeeded"]:
-                    montant = decimal.Decimal(order.get("amount", {}).get("total")) / 100
-                    tag = f"HELLOASSO_{order.get('id')}"
-
-                    # --- Suite de ton code (création Noethys) ---
-                    if not Reglement.objects.filter(observations__icontains=tag).exists():
-                        # Ton code de création ici...
-                        print("DEBUG: Lancement de la création Noethys !")
-
-                if not Reglement.objects.filter(observations__icontains=tag).exists():
-                    # Récupération du compte spécifique à l'organisation HelloAsso
-                    config = HelloAssoConfig.objects.get(org_slug=org_slug)
-                    activite = config.activites.first()
-                    compte = CompteBancaire.objects.filter(
-                        structure=activite.structure).first() or CompteBancaire.objects.filter(pk=1).first()
-                    systeme = "HELLOASSO"
-                    self.valider_paiement_final(prestation, montant, tag, orderId or order.get('id'), compte, systeme)
-                    messages.success(request, "Paiement HelloAsso validé !")
+            if not payments:
                 return redirect('portail_facturation')
+            # HelloAsso indique l'état dans le premier paiement : "Authorized" une fois payé
+            if str(payments[0].get("state")).lower() not in ("authorized", "success", "succeeded"):
+                messages.info(request, "Paiement en attente...")
+                return redirect('portail_facturation')
+
+            montant = decimal.Decimal(order.get("amount", {}).get("total")) / 100
+            tag = f"HELLOASSO_{order.get('id')}"
+            # Récupération du compte spécifique à l'organisation HelloAsso
+            config = HelloAssoConfig.objects.get(org_slug=org_slug)
+            activite = config.activites.first()
+            compte = CompteBancaire.objects.filter(
+                structure=activite.structure).first() or CompteBancaire.objects.filter(pk=1).first()
+            if self.valider_paiement_final(prestation, montant, tag, orderId or order.get('id'), compte, "HELLOASSO"):
+                messages.success(request, "Paiement HelloAsso validé !")
+            return redirect('portail_facturation')
 
         except Exception as e:
             logger.error(f"Erreur HelloAsso : {e}")
-            print((f"Erreur HelloAsso : {e}"))
-            messages.error(request, f"Erreur API HelloAsso: {e}")
+            messages.error(request, "Erreur API HelloAsso : le paiement n'a pas pu être validé.")  # détail dans le log
 
         return redirect('portail_facturation')
 
@@ -193,11 +185,9 @@ class View(DjangoBaseView):
                 montant = decimal.Decimal(session.amount_total) / 100
                 tag = f"STRIPE_SESSION_{session.id}"
 
-                if not Reglement.objects.filter(observations__icontains=tag).exists():
-                    compte = CompteBancaire.objects.filter(
-                        structure=prestation.activite.structure).first() or CompteBancaire.objects.first()
-                    systeme = "STRIPE"
-                    self.valider_paiement_final(prestation, montant, tag, session.id, compte, systeme)
+                compte = CompteBancaire.objects.filter(
+                    structure=prestation.activite.structure).first() or CompteBancaire.objects.first()
+                if self.valider_paiement_final(prestation, montant, tag, session.id, compte, "STRIPE"):
                     messages.success(request, "Paiement Stripe validé !")
                     envoyer_email_paiement_stripe(prestation, montant, session.id)
                 return redirect('portail_facturation')
@@ -207,25 +197,36 @@ class View(DjangoBaseView):
         return redirect('portail_facturation')
 
     def valider_paiement_final(self, prestation, montant, tag, piece_id, compte, systeme):
-            print("DEBUG: Début règlement créé avec succès !")
+        """ Enregistre le paiement une seule fois (tag = identifiant du paiement chez le prestataire). Renvoie True si créé. """
+        with transaction.atomic():
+            # shortcut: pas de verrou, deux retours simultanés du même paiement restent possibles ; contrainte unique si ça arrive
+            if Reglement.objects.filter(observations=tag).exists():
+                return False
+
+            # Payeur de la famille (et non un payeur fixe d'une autre famille)
+            famille = prestation.famille
+            payeur = Payeur.objects.filter(famille=famille).order_by("pk").first() or Payeur.objects.create(famille=famille, nom=famille.nom)
             reglement = Reglement.objects.create(
-                famille=prestation.famille,
+                famille=famille,
                 date=timezone.now().date(),
                 montant=montant,
                 compte=compte,
                 mode_id=6,
-                payeur_id=3,
+                payeur=payeur,
                 observations=tag,
                 modelimp_id=2,
             )
 
-            # 2. Ventilation
-            Ventilation.objects.create(
-                famille=prestation.famille,
-                reglement=reglement,
-                prestation=prestation,
-                montant=montant,
-            )
+            # 2. Ventilation sur les prestations de l'activité (celle payée d'abord), sans dépasser leur solde ;
+            # un éventuel reste demeure non ventilé sur le règlement
+            reste = montant
+            prestations = Prestation.objects.filter(famille=famille, activite=prestation.activite).annotate(
+                deja_regle=Coalesce(Sum("ventilation__montant"), Value(decimal.Decimal(0)), output_field=DecimalField()))
+            for prestation_a_regler in sorted(prestations, key=lambda p: (p.pk != prestation.pk, p.date, p.pk)):
+                part = min(prestation_a_regler.montant - prestation_a_regler.deja_regle, reste)
+                if part > 0:
+                    Ventilation.objects.create(famille=famille, reglement=reglement, prestation=prestation_a_regler, montant=part)
+                    reste -= part
 
             # 3. Comptabilité
             libelle = f"Paiement en ligne - {prestation.label} | Famille : {prestation.famille.nom}"
@@ -267,5 +268,4 @@ class View(DjangoBaseView):
             # Ajout du règlement dans le ManyToMany
             paiement_obj.reglements.add(reglement)
 
-            # ... ton code de création ...
-            print("DEBUG: Règlement créé avec succès !")
+            return True

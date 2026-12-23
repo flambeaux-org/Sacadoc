@@ -431,6 +431,7 @@ class TestHelloAsso:
         get.assert_called_once_with(
             "https://api.helloasso.com/v5/organizations/mon-asso/checkout-intents/77",
             headers={"Authorization": "Bearer tok"},
+            timeout=30,
         )
 
     def test_order_missing_means_pending(self, logged_client, famille_user):
@@ -537,14 +538,6 @@ class TestHelloAsso:
         assert Reglement.objects.count() == 1
         assert response.url == reverse("portail_facturation")
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "BUG: attente_paiement.py:~155 - when the HelloAsso payment state is not successful "
-            "(e.g. 'Pending'), `tag` is never assigned -> UnboundLocalError swallowed by the broad "
-            "except -> user sees a bogus 'Erreur API HelloAsso' message instead of a 'pending' notice."
-        ),
-    )
     def test_pending_state_is_not_reported_as_api_error(
         self, logged_client, famille_user
     ):
