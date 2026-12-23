@@ -65,8 +65,13 @@ def test_formule_etat_global_si_et_unites():
     assert calcule("SI(unite2, duree)") == datetime.timedelta(0)  # unité absente ce jour-là
 
 
-@pytest.mark.parametrize("formule", INJECTIONS + ["duree.__class__", "datetime.datetime.now()", "SI.__globals__"])
+@pytest.mark.parametrize("formule", INJECTIONS + ["duree.__class__", "datetime.datetime.now()", "SI.__globals__",
+                                                  "'a' * (99999 * 99999 * 99999)"])
 def test_formule_etat_global_refuse_le_code(formule, tmp_path):
     with pytest.raises(ValueError):
         calcule(formule.format(fichier=tmp_path / "pirate"))
     assert not (tmp_path / "pirate").exists()
+
+
+def test_formule_etat_global_modulo_et_division_entiere():
+    assert calcule("SI(7 % 2 == 1 ET 7 // 2 == 3, duree)") == datetime.timedelta(hours=8, minutes=30)

@@ -32,7 +32,7 @@ def Calculer_arithmetique(texte):
 
 NOEUDS_AUTORISES = (
     ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.UAdd, ast.USub,
-    ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
+    ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
     ast.Constant, ast.Name, ast.Load, ast.Attribute, ast.Call, ast.keyword,
 )
 
@@ -52,6 +52,9 @@ def Compiler_formule(texte, noms, appels):
     for noeud in ast.walk(arbre):
         if not isinstance(noeud, NOEUDS_AUTORISES):
             raise ValueError("Élément interdit dans une formule : %s" % type(noeud).__name__)
+        # Pas de texte : 'a' * 10**15 suffirait à épuiser la mémoire du serveur
+        if isinstance(noeud, ast.Constant) and not (noeud.value is None or type(noeud.value) in (int, float, bool)):
+            raise ValueError("Constante interdite dans une formule : %r" % noeud.value)
         if isinstance(noeud, ast.Name) and noeud.id not in noms:
             raise ValueError("Nom inconnu dans une formule : %s" % noeud.id)
         if isinstance(noeud, ast.Attribute) and noeud.attr.startswith("_"):
