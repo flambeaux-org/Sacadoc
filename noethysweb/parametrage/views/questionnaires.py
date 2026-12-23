@@ -5,11 +5,14 @@
 
 from django.urls import reverse_lazy, reverse
 from django.db.models import Q, Count
+from django.contrib import messages
+from django.views.generic import FormView
 from core.views.mydatatableview import MyDatatable, columns, helpers, Deplacer_lignes
 from core.views import crud
 from core.models import LISTE_CATEGORIES_QUESTIONNAIRES, QuestionnaireQuestion, Famille, Individu
-from core.utils import utils_questionnaires
+from core.utils import utils_questionnaires, utils_questions_standards
 from parametrage.forms.questionnaires import Formulaire
+from parametrage.forms.questions_standards_inserer import Formulaire as Formulaire_inserer
 
 
 
@@ -32,6 +35,7 @@ class Page(crud.Page):
         context['liste_categories'] = LISTE_CATEGORIES_QUESTIONNAIRES
         context['boutons_liste'] = [
             {"label": "Ajouter", "classe": "btn btn-success", "href": reverse_lazy(self.url_ajouter, kwargs={'categorie': self.Get_categorie()}), "icone": "fa fa-plus"},
+            {"label": "Insérer des questions standards", "classe": "btn btn-default", "href": reverse_lazy("questions_standards_inserer", kwargs={'categorie': self.Get_categorie()}), "icone": "fa fa-list-ul"},
         ]
         return context
 
@@ -115,3 +119,33 @@ class Modifier(Page, crud.Modifier):
 
 class Supprimer(Page, crud.Supprimer):
     form_class = Formulaire
+
+
+class Inserer(Page, FormView):
+    """ Insertion en lot de questions issues de la bibliothèque de questions standards """
+    menu_code = "questions_liste"
+    template_name = "core/crud/edit.html"
+    form_class = Formulaire_inserer
+
+    def get_context_data(self, **kwargs):
+        context = super(Inserer, self).get_context_data(**kwargs)
+        context['box_titre'] = "Insérer des questions standards"
+        context['box_introduction'] = ("Cochez les questions à recopier dans le questionnaire. Chaque question insérée "
+                                       "devient indépendante : la modifier ensuite ne touche pas la question standard, "
+                                       "et inversement.")
+        return context
+
+    def get_form_kwargs(self, **kwargs):
+        form_kwargs = super(Inserer, self).get_form_kwargs(**kwargs)
+        form_kwargs["request"] = self.request
+        return form_kwargs
+
+    def form_valid(self, form):
+        questions = utils_questions_standards.Inserer_dans_questionnaire(
+            questions_standards=form.cleaned_data["questions"],
+            categorie=self.Get_categorie(),
+            structure=form.cleaned_data["structure"],
+            activite=form.cleaned_data["activite"],
+        )
+        messages.add_message(self.request, messages.SUCCESS, "%d question(s) insérée(s)" % len(questions))
+        return super(Inserer, self).form_valid(form)

@@ -18,15 +18,22 @@
                     </div>
                     <select id="choix_regroupement" class="form-control">
                         {% for idregroupement, label in liste_regroupements %}
-                            <option {% if idregroupement == idligne %}selected{% endif %} value="{% if not idregroupement %}{% url url_liste categorie=categorie %}{% else %}{% url url_liste categorie=categorie idligne=idregroupement %}{% endif %}">{{ label }}</option>
+                            <option {% if idregroupement == idligne %}selected{% endif %} value="{{ idregroupement }}">{{ label }}</option>
                         {% endfor %}
                     </select>
                 </div>
             </p>
 
             <script>
+                // Les adresses viennent de Django, pas du DOM (CodeQL js/xss-through-dom)
+                var urlsNavigation = {
+                    {% for idregroupement, label in liste_regroupements %}
+                        "{{ idregroupement|escapejs }}": "{% if not idregroupement %}{% url url_liste categorie=categorie %}{% else %}{% url url_liste categorie=categorie idligne=idregroupement %}{% endif %}"{% if not forloop.last %},{% endif %}
+                    {% endfor %}
+                };
                 function On_change_regroupement() {
-                    window.location.href=$(this).val();
+                    var url = urlsNavigation[$(this).val()];
+                    if (url) { window.location.href = url; }
                 }
                 $(document).ready(function() {
                     $('#choix_regroupement').change(On_change_regroupement);

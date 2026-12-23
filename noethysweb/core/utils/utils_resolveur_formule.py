@@ -4,6 +4,7 @@
 #  Distribué sous licence GNU GPL.
 
 import re
+from core.utils import utils_expression
 
 def ResolveurCalcul(texte="", dictValeurs={}):
     """ Pour résoudre les calculs """
@@ -23,9 +24,9 @@ def ResolveurCalcul(texte="", dictValeurs={}):
             # Remplacement des valeurs
             texte = texte.replace(motcle, valeur)
 
-    # Réalisation du calcul
+    # Réalisation du calcul (arithmétique uniquement : le texte vient des modèles et des données saisies)
     try:
-        resultat = eval(texte)
+        resultat = utils_expression.Calculer_arithmetique(texte)
         if resultatEuros == True:
             resultat = "%.02f %s" % (resultat, "€")
         else:
