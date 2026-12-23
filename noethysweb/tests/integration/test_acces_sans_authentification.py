@@ -208,7 +208,7 @@ def test_questionnaire_anonyme_sans_effet(client, reponse):
 
 @pytest.mark.django_db
 def test_questionnaire_autre_structure_refusee(client, reponse, autre_structure):
-    client.force_login(directeur(autre_structure, "questionnaires_individus_liste"))
+    client.force_login(directeur(autre_structure, "questionnaires_individus_modif"))
     assert poster_reponse(client, reponse).status_code == 404
     reponse.refresh_from_db()
     assert reponse.reponse == "Aucune"
@@ -216,7 +216,7 @@ def test_questionnaire_autre_structure_refusee(client, reponse, autre_structure)
 
 @pytest.mark.django_db
 def test_questionnaire_directeur_modifie(client, reponse, structure):
-    client.force_login(directeur(structure, "questionnaires_individus_liste"))
+    client.force_login(directeur(structure, "questionnaires_individus_modif"))
     assert poster_reponse(client, reponse).status_code == 302
     reponse.refresh_from_db()
     assert reponse.reponse == "Modifiée"
@@ -226,7 +226,7 @@ def test_questionnaire_directeur_modifie(client, reponse, structure):
 def test_questionnaire_sans_activite_ne_plante_plus(client, structure, famille_inscrite):
     question = QuestionnaireQuestion.objects.create(label="Taille", categorie="individu", controle="ligne_texte", ordre=2, structure=structure)
     reponse = QuestionnaireReponse.objects.create(question=question, individu=famille_inscrite.individu, reponse="1m20")
-    client.force_login(directeur(structure, "questionnaires_individus_liste"))
+    client.force_login(directeur(structure, "questionnaires_individus_modif"))
     assert poster_reponse(client, reponse).status_code == 302
     reponse.refresh_from_db()
     assert reponse.reponse == "Modifiée"
@@ -252,8 +252,22 @@ def test_pdf_medical_famille_refusee(client, famille_inscrite):
 
 @pytest.mark.django_db
 def test_pdf_medical_autre_structure_refusee(client, famille_inscrite, autre_structure):
-    client.force_login(directeur(autre_structure))
+    client.force_login(directeur(autre_structure, "individu_medical"))
     assert client.get(url_pdf_medical(famille_inscrite)).status_code == 403
+
+
+@pytest.mark.django_db
+def test_pdf_medical_sans_permission_medicale_refuse(client, famille_inscrite, structure):
+    client.force_login(directeur(structure))
+    assert client.get(url_pdf_medical(famille_inscrite)).status_code == 403
+
+
+@pytest.mark.django_db
+def test_questionnaire_lecture_seule_ne_peut_pas_modifier(client, reponse, structure):
+    client.force_login(directeur(structure, "questionnaires_individus_liste"))
+    assert poster_reponse(client, reponse).status_code == 403
+    reponse.refresh_from_db()
+    assert reponse.reponse == "Aucune"
 
 
 @pytest.mark.django_db
@@ -264,6 +278,6 @@ def test_pdf_medical_directeur_de_la_structure_passe_le_controle(client, famille
         def __init__(self, *args, **kwargs):
             pass
     monkeypatch.setattr("individus.utils.utils_impression_renseignements.Impression", ImpressionArretee)
-    client.force_login(directeur(structure))
+    client.force_login(directeur(structure, "individu_medical"))
     response = client.get(url_pdf_medical(famille_inscrite))
     assert (response.status_code, response.content) == (401, b"arret apres controle")

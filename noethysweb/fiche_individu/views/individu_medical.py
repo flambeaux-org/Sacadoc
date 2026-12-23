@@ -26,7 +26,9 @@ def Telecharger_pdf_medical(request, idfamille, idindividu):
     from pypdf import PdfReader, PdfWriter
     from reportlab.lib.pagesizes import A4
 
-    # Données de santé : uniquement pour une famille inscrite dans une structure de l'utilisateur
+    # Données de santé : permission de l'onglet médical, et famille inscrite dans une structure de l'utilisateur
+    if not request.user.has_perm("core.individu_medical"):
+        return HttpResponseForbidden()
     if not request.user.is_superuser and not Inscription.objects.filter(famille_id=idfamille, activite__structure__in=request.user.structures.all()).exists():
         return HttpResponseForbidden()
 

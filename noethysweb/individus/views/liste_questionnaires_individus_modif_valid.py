@@ -7,7 +7,7 @@ from django.db.models import Q
 
 
 class liste_questionnaires_individus_modif_valid(CustomView, View):
-    menu_code = "questionnaires_individus_liste"
+    menu_code = "questionnaires_individus_modif"
 
     def post(self, request, *args, **kwargs):
         nb_reponses_modifiees = 0  # Compteur des réponses réellement modifiées
