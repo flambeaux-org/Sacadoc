@@ -73,11 +73,11 @@ def Restauration(form=None, nom_fichier=None, mdp=None, conserve_mdp_internet=Fa
         return "Une erreur est survenue durant la restauration: %s." % str(e)
 
     # Déplace les répertoires media
-    from distutils.dir_util import copy_tree
+    from shutil import copytree
     rep_tmp_media = os.path.join(rep_destination, "media")
     if os.path.isdir(rep_tmp_media):
         for rep in os.listdir(rep_tmp_media):
-            copy_tree(os.path.join(rep_tmp_media, rep), os.path.join(settings.MEDIA_ROOT, rep))
+            copytree(os.path.join(rep_tmp_media, rep), os.path.join(settings.MEDIA_ROOT, rep), dirs_exist_ok=True)
 
     # Nettoyage du répertoire de travail
     Nettoyer(rep_destination)
