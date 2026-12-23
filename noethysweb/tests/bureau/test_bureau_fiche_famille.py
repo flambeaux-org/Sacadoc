@@ -203,6 +203,17 @@ class TestAjaxRattachements:
         assert response.json() == {"success": True}
         ratt.refresh_from_db()
         assert ratt.titulaire
+        # La vue inverse uniquement ce rattachement : l'ancien titulaire n'est pas rétrogradé
+        assert Rattachement.objects.get(famille=famille, individu=titulaire).titulaire
+
+        # Un second appel rétrograde le nouveau titulaire (il en reste un autre)
+        response = directeur_client.post(
+            reverse("ajax_definir_titulaire"), {"idrattachement": ratt.pk}, **AJAX
+        )
+        assert response.json() == {"success": True}
+        ratt.refresh_from_db()
+        assert not ratt.titulaire
+        assert Rattachement.objects.get(famille=famille, individu=titulaire).titulaire
 
     def test_definir_titulaire_refuse_dernier(self, directeur_client, famille_bureau):
         famille, titulaire, _e = famille_bureau

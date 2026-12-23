@@ -72,7 +72,7 @@ class TestPagesDirecteur:
         famille, _titulaire, _enfant = famille_bureau
         response = directeur_client.get(_url(name, famille))
         assert response.status_code == 200, name
-        if name not in NON_HTML and "famille" in response.context:
+        if name not in NON_HTML and response.context is not None and "famille" in response.context:
             assert response.context["famille"] == famille
 
     @pytest.mark.parametrize("name", ROUTES_INDIVIDU)
@@ -80,7 +80,7 @@ class TestPagesDirecteur:
         famille, _titulaire, enfant = famille_bureau
         response = directeur_client.get(_url(name, famille, enfant))
         assert response.status_code == 200, name
-        if name not in NON_HTML and "individu" in response.context:
+        if name not in NON_HTML and response.context is not None and "individu" in response.context:
             assert response.context["individu"] == enfant
 
     def test_resume_famille_affiche_les_membres(self, directeur_client, famille_bureau):
