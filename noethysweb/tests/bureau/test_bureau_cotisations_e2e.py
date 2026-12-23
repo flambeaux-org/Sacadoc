@@ -669,11 +669,17 @@ class TestAdhesionManquante:
         famille, _t, enfant = famille_bureau
         Inscription.objects.filter(famille=famille).update(date_fin=datetime.date(2021, 6, 30))
         assert _manquantes_fiche(directeur_client, famille) == []
+        # Témoin : la même inscription encore en cours exige bien l'adhésion
+        Inscription.objects.filter(famille=famille).update(date_fin=None)
+        assert _manquantes_fiche(directeur_client, famille) == ["Adhésion de %s" % enfant.prenom]
 
-    def test_pas_d_adhesion_pour_une_activite_qui_n_en_exige_pas(self, directeur_client, famille_bureau,
+    def test_pas_d_adhesion_pour_une_activite_qui_n_en_exige_pas(self, directeur_client, famille_bureau, activite,
                                                                  type_individuel, unite_individuelle):
-        famille, _t, _e = famille_bureau
+        famille, _t, enfant = famille_bureau
         assert _manquantes_fiche(directeur_client, famille) == []
+        # Témoin : la même activité qui exige l'adhésion la réclame
+        activite.cotisations.add(type_individuel)
+        assert _manquantes_fiche(directeur_client, famille) == ["Adhésion de %s" % enfant.prenom]
 
 
 @pytest.mark.django_db
