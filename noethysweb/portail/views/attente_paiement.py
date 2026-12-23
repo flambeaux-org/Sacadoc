@@ -145,10 +145,14 @@ class View(DjangoBaseView):
             resp.raise_for_status()
             data = resp.json()
             order = data.get("order")
-            payments = order.get("payments", []) if order else []
+            if not order:
+                messages.info(request, "Paiement en attente...")
+                return redirect('portail_facturation')
+            payments = order.get("payments", [])
+            if not payments:
+                return redirect('portail_facturation')
             # HelloAsso indique l'état dans le premier paiement : "Authorized" une fois payé
-            payment_state = str(payments[0].get("state")).lower() if payments else ""
-            if payment_state not in ("authorized", "success", "succeeded"):
+            if str(payments[0].get("state")).lower() not in ("authorized", "success", "succeeded"):
                 messages.info(request, "Paiement en attente...")
                 return redirect('portail_facturation')
 
@@ -165,7 +169,7 @@ class View(DjangoBaseView):
 
         except Exception as e:
             logger.error(f"Erreur HelloAsso : {e}")
-            messages.error(request, "Erreur lors de la validation HelloAsso.")
+            messages.error(request, "Erreur API HelloAsso : le paiement n'a pas pu être validé.")  # détail dans le log
 
         return redirect('portail_facturation')
 
