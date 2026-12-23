@@ -4,7 +4,7 @@ import datetime
 import json
 
 import pytest
-from core.models import Famille, Individu, ListeDiffusion, Note, Prestation, Rattachement
+from core.models import Individu, ListeDiffusion, Note, Prestation, Rattachement
 from django.urls import reverse
 from tests.bureau.conftest import AJAX
 from tests.unit.factories import FamilleFactory, IndividuFactory, RattachementFactory
@@ -112,7 +112,8 @@ class TestListesDiffusion:
         assert a.listes_diffusion.count() == 1
 
     def test_liste_des_abonnes_filtree(self, directeur_client, liste):
-        abonne, autre = IndividuFactory(), IndividuFactory()
+        abonne = IndividuFactory()
+        IndividuFactory()  # non abonné
         abonne.listes_diffusion.add(liste)
         r = directeur_client.get(reverse("abonnes_listes_diffusion_liste", args=[liste.pk]))
         assert [i.pk for i in r.context["object_list"]] == [abonne.pk]

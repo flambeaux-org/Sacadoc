@@ -27,8 +27,6 @@ from django.urls import reverse
 from tests.bureau.conftest import build_form_data
 from tests.unit.factories import AdresseMailFactory
 
-CIBLES = {}
-
 
 def assert_redirect(response):
     if response.status_code == 200 and response.context and "form" in response.context:

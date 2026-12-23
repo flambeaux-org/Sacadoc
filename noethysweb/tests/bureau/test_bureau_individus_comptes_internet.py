@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from core.models import Destinataire, Famille, Mail
+from core.models import Mail
 from django.urls import reverse
 from tests.bureau.conftest import AJAX
 from tests.unit.factories import FamilleFactory
@@ -83,4 +83,4 @@ class TestComptesInternet:
 
     def test_anonyme_refuse(self, client):
         r = action(client, "ajax_comptes_internet_desactiver", [1])
-        assert r.status_code in (301, 302, 401, 403)
+        assert r.status_code == 403
