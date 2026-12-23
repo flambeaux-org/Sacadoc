@@ -6,6 +6,7 @@
 from django.urls import reverse_lazy, reverse
 from core.views.mydatatableview import MyDatatable, columns, helpers
 from core.views import crud
+from parametrage.views.archive import Bouton_archive
 from core.models import Structure
 from parametrage.forms.structures import Formulaire
 from django.db.models import Q, Count
@@ -75,11 +76,7 @@ class Liste(Page, crud.Liste):
                 url_proc = reverse("desarchive_toggle_archive_structure", args=[instance.pk])
                 help_text = "Désarchiver la structure"
 
-            bouton_archive = f'''
-            <a href="{url_proc}" class="btn {css} btn-sm" title="{help_text}">
-                <i class="{icon}"></i> {label}
-            </a>
-            '''
+            bouton_archive = Bouton_archive(kwargs["view"].request, url_proc, css, icon, help_text)
             html.append(bouton_archive)
             return self.Create_boutons_actions(html)
 
