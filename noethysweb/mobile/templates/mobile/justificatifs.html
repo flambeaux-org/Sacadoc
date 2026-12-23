@@ -1,0 +1,95 @@
+{% extends "mobile/base.html" %}
+
+{% block titre %}Justificatifs{% endblock %}
+{% block entete %}Justificatifs manquants{% endblock %}
+
+{% block contenu %}
+
+    {% if operations %}
+        <p class="m-aide">
+            {{ nbre_total }} dépense{{ nbre_total|pluralize }} sans justificatif.
+            Appuyez sur une ligne : l'appareil photo s'ouvre et la photo part toute seule.
+        </p>
+
+        {% csrf_token %}
+        <div id="liste_operations">
+            {% for operation in operations %}
+                <label class="m-tuile" id="ligne_{{ operation.pk }}" for="fichier_{{ operation.pk }}">
+                    <i class="fa fa-camera m-icone"></i>
+                    <span class="flex-grow-1">
+                        <span class="m-titre">{{ operation.libelle }}</span>
+                        <span class="m-sous">
+                            {{ operation.date|date:"d/m/Y" }} — {{ operation.montant }} €
+                            {% if operation.num_piece %} — pièce n°{{ operation.num_piece }}{% endif %}
+                            <br>{{ operation.compte.nom }}
+                        </span>
+                        <span class="m-etat text-muted"></span>
+                    </span>
+                    <input type="file" id="fichier_{{ operation.pk }}" accept="image/*" capture="environment"
+                           data-idoperation="{{ operation.pk }}" style="display:none;">
+                </label>
+            {% endfor %}
+        </div>
+
+        {% if nbre_total > operations|length %}
+            <p class="m-aide text-center">
+                Les {{ operations|length }} plus récentes sont affichées, sur {{ nbre_total }}.
+            </p>
+        {% endif %}
+    {% else %}
+        <div class="m-vide">
+            <i class="fa fa-check-circle"></i>
+            Toutes les dépenses de vos comptes ont leur justificatif.
+        </div>
+    {% endif %}
+
+    <div class="m-actions">
+        <a class="btn btn-secondary" href="{% url 'mobile_accueil' %}">Terminé</a>
+    </div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    var urlEnvoi = "{% url 'mobile_justificatif_envoyer' %}";
+    var csrf = $("[name=csrfmiddlewaretoken]").val();
+
+    $(document).on("change", "#liste_operations input[type=file]", function() {
+        var input = this;
+        var pk = $(input).data("idoperation");
+        var ligne = $("#ligne_" + pk);
+        var etat = ligne.find(".m-etat");
+        if (!input.files || !input.files.length) { return; }
+
+        var donnees = new FormData();
+        donnees.append("idoperation", pk);
+        donnees.append("document", input.files[0]);
+        donnees.append("csrfmiddlewaretoken", csrf);
+
+        ligne.css("opacity", .55);
+        etat.text("Envoi en cours...");
+
+        $.ajax({
+            url: urlEnvoi, type: "POST", data: donnees,
+            processData: false, contentType: false,
+            headers: {"X-Requested-With": "XMLHttpRequest"},
+            success: function() {
+                // La ligne traitée disparaît : il ne reste à l'écran que ce qui est à faire
+                ligne.slideUp(220, function() {
+                    ligne.remove();
+                    if (!$("#liste_operations").children().length) { location.reload(); }
+                });
+            },
+            error: function(reponse) {
+                ligne.css("opacity", 1);
+                var message = "Échec de l'envoi";
+                if (reponse.responseJSON && reponse.responseJSON.erreur) {
+                    message = reponse.responseJSON.erreur;
+                }
+                etat.html('<span class="text-danger">' + message + " — réessayez</span>");
+                input.value = "";
+            }
+        });
+    });
+</script>
+{% endblock %}

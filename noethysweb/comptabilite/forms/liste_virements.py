@@ -59,7 +59,7 @@ class Formulaire(FormulaireBase, ModelForm):
 
         # Affichage
         self.helper.layout = Layout(
-            Commandes(annuler_url="{% url 'operations_tresorerie_liste' %}"),
+            Commandes(annuler_url="{{ view.get_success_url }}"),
             Fieldset("Généralités",
                 Field("date"),
                 Field("compte_debit"),

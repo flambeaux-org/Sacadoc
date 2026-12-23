@@ -230,6 +230,43 @@
             });
         }
 
+        function inserer_questions_standards(idpage) {
+            $("#modal_formulaire").off('submit');
+            $.ajax({
+                url: "{% url 'ajax_sondages_get_form_questions_standards' %}",
+                type: "POST",
+                data: {
+                    idpage: idpage,
+                    csrfmiddlewaretoken: "{{ csrf_token }}"
+                },
+                success: function (data) {
+                    $("#id_div_form_formulaire").html(data['form_html']);
+                    $("#myModalLabel").html("<strong>Insérer des questions standards</strong>");
+                    $("#modal_formulaire").modal("show");
+                    $("#modal_formulaire").off().on('submit', submit_form_questions_standards);
+                }
+            });
+        }
+
+        function submit_form_questions_standards(event) {
+            event.preventDefault();
+            $.ajax({
+                type: "POST",
+                url: "{% url 'ajax_sondages_valid_form_questions_standards' %}",
+                data: $("#questions_standards_page_form").serialize(),
+                datatype: "json",
+                success: function(data){
+                    $("#modal_formulaire").modal("hide");
+                    data.questions.forEach(function(question) {
+                        creer_question(data.id_page, question.id_question, question.titre_question)
+                    });
+                },
+                error: function(data) {
+                    toastr.error(data.responseJSON.erreur);
+                }
+            });
+        }
+
         function submit_form_question(event) {
             event.preventDefault();
             $.ajax({
@@ -306,6 +343,9 @@
             $('.bouton_ajouter_question').off().on('click', function(event) {
                 ajouter_ou_modifier_question($(this).data("idpage"), 0);
             });
+            $('.bouton_questions_standards').off().on('click', function(event) {
+                inserer_questions_standards($(this).data("idpage"));
+            });
             $('.bouton_modifier_question').off().on('click', function(event) {
                 ajouter_ou_modifier_question($(this).data("idpage"), $(this).data("idquestion"));
             });
@@ -325,6 +365,7 @@
             texte += "<div class='card ligne' id='page_" + id_page + "' data-idpage='" + id_page + "'><div class='card-header ligne_header'><i class='fa fa-arrows mr-1'></i><b> <span id='titre_page_" + id_page + "'>" + titre_page + "</span></b>";
             texte += "<div class='card-tools'>"
             texte += "<button type='button' data-idpage='" + id_page + "' class='btn btn-tool bouton-tool bouton_ajouter_question' title='Ajouter une question'><i class='fa fa-plus'></i></button>"
+            texte += "<button type='button' data-idpage='" + id_page + "' class='btn btn-tool bouton-tool bouton_questions_standards' title='Insérer des questions standards'><i class='fa fa-list-ul'></i></button>"
             texte += "<button type='button' data-idpage='" + id_page + "' class='btn btn-tool bouton-tool bouton_modifier_page' title='Modifier la page'><i class='fa fa-pencil'></i></button>"
             texte += "<button type='button' data-idpage='" + id_page + "' class='btn btn-tool bouton-tool bouton_supprimer_page' title='Supprimer la page'><i class='fa fa-trash margin-r-5'></i></button>"
             texte += "</div></div><div class='card-body ligne_body'><div class='row'>"
