@@ -1,6 +1,7 @@
 from django.views import View
 from django.shortcuts import get_object_or_404, redirect
 from django.contrib import messages
+from django.http import Http404
 from django.middleware.csrf import get_token
 from django.utils.html import format_html
 from core.models import Activite, Structure
@@ -43,8 +44,7 @@ class ToggleArchiveView(CustomView, View):
                 variable_key = "structure"
                 redirect_url = "structures_liste"
             else:
-                messages.error(request, "Type d'objet non défini.")
-                return redirect(request.META.get("HTTP_REFERER", "/"))
+                raise Http404("Type d'objet non défini.")
 
             # Exécute la procédure
             proc = self.procedure_class()

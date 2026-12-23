@@ -75,10 +75,12 @@
 
                         // Construction de l'URL
                         var url = "{% url 'inscription_button' activite='__ACTIVITE__' groupe='__GROUPE__' tarif='__TARIFS__' listepk='__PKS__' %}";
-                        url = url.replace("__ACTIVITE__", activite)
-                                 .replace("__GROUPE__", groupe)
-                                 .replace("__TARIFS__", tarifs.join(","))
-                                 .replace("__PKS__", listepk.join(","));
+                        // Uniquement des identifiants numériques dans l'URL
+                        var ids = function (valeurs) { return valeurs.map(function (v) { return String(v).replace(/[^0-9]/g, "") || "0"; }).join(","); };
+                        url = url.replace("__ACTIVITE__", ids([activite]))
+                                 .replace("__GROUPE__", ids([groupe]))
+                                 .replace("__TARIFS__", ids(tarifs))
+                                 .replace("__PKS__", ids(listepk));
 
                         return url;
                     }
@@ -86,9 +88,15 @@
                     // Gestion du clic sur le bouton
                     $("#inscrire_button").on("click", function () {
                         // POST + jeton CSRF : la création d'inscriptions ne doit pas être déclenchable par un simple lien
-                        var form = $("<form>", {method: "post", action: buildUrl()});
-                        form.append($("<input>", {type: "hidden", name: "csrfmiddlewaretoken", value: "{{ csrf_token }}"}));
-                        $("body").append(form);
+                        var form = document.createElement("form");
+                        form.method = "post";
+                        form.action = buildUrl();
+                        var jeton = document.createElement("input");
+                        jeton.type = "hidden";
+                        jeton.name = "csrfmiddlewaretoken";
+                        jeton.value = "{{ csrf_token }}";
+                        form.appendChild(jeton);
+                        document.body.appendChild(form);
                         form.submit();
                     });
 
