@@ -35,13 +35,17 @@ def test_chemin_temp_accepte(media, nom):
     assert utils_fichiers.Get_chemin_media(nom, sous_repertoire="temp") == str(media / "media" / "temp" / "facture.pdf")
 
 
-@pytest.mark.parametrize("nom", ["../secret.txt", "/temp/../../secret.txt", "temp/../../secret.txt", "temp", "/temp/", "", None])
+@pytest.mark.parametrize("nom", ["../secret.txt", "/temp/../../secret.txt", "temp/../../secret.txt", "temp", "/temp/", "", None,
+                                 "temp/absent.pdf", "temp/fac\x00ture.pdf"])
 def test_chemin_hors_temp_refuse(media, nom):
     assert utils_fichiers.Get_chemin_media(nom, sous_repertoire="temp") is None
 
 
 def test_chemin_hors_media_refuse_sans_sous_repertoire(media):
+    (media / "media" / "individus").mkdir()
+    (media / "media" / "individus" / "photo.jpg").write_bytes(b"jpg")
     assert utils_fichiers.Get_chemin_media("../secret.txt") is None
+    assert utils_fichiers.Get_chemin_media("individus") is None  # un dossier n'est pas un fichier joignable
     assert utils_fichiers.Get_chemin_media("individus/photo.jpg") == str(media / "media" / "individus" / "photo.jpg")
 
 
@@ -59,6 +63,7 @@ def test_editeur_refuse_un_chemin_hors_temp(client, media):
     response = ouvrir_editeur(client, "../secret.txt")
     assert response.status_code == 400
     assert not DocumentJoint.objects.exists()
+    assert not Mail.objects.exists()  # rien n'est créé avant le refus
 
 
 @pytest.mark.django_db

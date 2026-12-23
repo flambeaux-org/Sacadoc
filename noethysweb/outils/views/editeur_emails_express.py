@@ -82,6 +82,10 @@ def Get_view_editeur_email(request):
     # Récupère d'éventuelles données
     donnees = json.loads(request.POST.get("donnees"))
 
+    # Le nom du document vient du client : seul un document généré dans media/temp peut être joint
+    if "nom_fichier" in donnees and not utils_fichiers.Get_chemin_media(donnees["nom_fichier"], sous_repertoire="temp"):
+        return HttpResponseBadRequest("Document joint invalide")
+
     # Importation de la famille
     famille = Famille.objects.get(pk=donnees["idfamille"])
 
@@ -100,9 +104,6 @@ def Get_view_editeur_email(request):
     # Création du destinataire et du document joint
     destinataire = Destinataire.objects.create(categorie="famille", famille=famille, adresse=famille.mail, valeurs=json.dumps(donnees["champs"]))
     if "nom_fichier" in donnees:
-        # Le nom vient du client : seul un document généré dans media/temp peut être joint
-        if not utils_fichiers.Get_chemin_media(donnees["nom_fichier"], sous_repertoire="temp"):
-            return HttpResponseBadRequest("Document joint invalide")
         document_joint = DocumentJoint.objects.create(nom=donnees["label_fichier"], fichier=donnees["nom_fichier"])
         destinataire.documents.add(document_joint)
     mail.destinataires.add(destinataire)
