@@ -1,0 +1,181 @@
+{% load i18n %}
+
+{% comment %}
+    Fil d'actualités commun au portail des familles et à l'accueil administrateur.
+    Attend une liste "articles" déjà triée du plus récent au plus ancien.
+
+    Contrairement à card-columns, qui remplit colonne par colonne et casse donc
+    l'ordre de lecture, la grille ci-dessous se lit de gauche à droite puis de
+    haut en bas : l'ordre affiché est l'ordre chronologique.
+{% endcomment %}
+
+<style>
+    .actu-mois {
+        display: flex;
+        align-items: center;
+        margin: 5px 0 15px 0;
+        color: #8a8a8a;
+        font-size: 80%;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    .actu-mois::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: #e0e0e0;
+        margin-left: 12px;
+    }
+    .actu-card {
+        width: 100%;
+        border: none;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+        transition: box-shadow .15s ease-in-out, transform .15s ease-in-out;
+    }
+    .actu-card:hover {
+        box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
+        transform: translateY(-2px);
+    }
+    {% comment %} Hauteur fixe et recadrage : les vignettes restent alignées quelle que soit l'image {% endcomment %}
+    .actu-media {
+        position: relative;
+        display: block;
+        overflow: hidden;
+        border-top-left-radius: .25rem;
+        border-top-right-radius: .25rem;
+    }
+    .actu-media img {
+        width: 100%;
+        height: 190px;
+        object-fit: cover;
+        display: block;
+    }
+    .actu-media-une img {
+        height: 320px;
+    }
+    .actu-nouveau {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: #ff851b;
+        color: #fff;
+        font-size: 75%;
+        font-weight: bold;
+        padding: 3px 10px;
+        border-radius: 12px;
+        text-transform: uppercase;
+        letter-spacing: .5px;
+    }
+    .actu-titre {
+        font-size: 1.15rem;
+        font-weight: 600;
+        margin-bottom: 2px;
+    }
+    .actu-une .actu-titre {
+        font-size: 1.5rem;
+    }
+    .actu-meta {
+        color: #9a9a9a;
+        font-size: 80%;
+        margin-bottom: 10px;
+    }
+    .actu-texte {
+        line-height: 1.55;
+    }
+    .actu-texte > *:last-child {
+        margin-bottom: 0;
+    }
+    .actu-texte img {
+        max-width: 100%;
+        height: auto;
+    }
+    .actu-liens {
+        margin-top: 12px;
+    }
+    .actu-liens .btn {
+        margin: 0 5px 5px 0;
+    }
+</style>
+
+{% regroup articles by date_debut|date:"F Y" as articles_par_mois %}
+
+{% for mois in articles_par_mois %}
+
+    <div class="actu-mois"><span>{{ mois.grouper|capfirst }}</span></div>
+
+    <div class="row">
+        {% for article in mois.list %}
+
+            {% comment %} L'article le plus récent est mis à la une sur toute la largeur {% endcomment %}
+            {% if forloop.parentloop.first and forloop.first %}
+                <div class="col-12 d-flex align-items-stretch actu-une">
+            {% else %}
+                <div class="col-lg-6 col-12 d-flex align-items-stretch">
+            {% endif %}
+
+                <div class="card actu-card mb-4 {% if article.couleur_fond %}bg-{{ article.couleur_fond }}{% endif %}">
+
+                    {% if article.image or article.image_article %}
+                        {% if article.album %}
+                            <a href="{% url 'portail_album' code=article.album.code %}" class="actu-media {% if forloop.parentloop.first and forloop.first %}actu-media-une{% endif %}" title="{% trans "Cliquez ici pour accéder à l'album" %}">
+                        {% else %}
+                            <span class="actu-media {% if forloop.parentloop.first and forloop.first %}actu-media-une{% endif %}">
+                        {% endif %}
+                            {% if article.image %}
+                                <img src="{{ article.image.url }}" alt="{{ article.titre }}" loading="lazy"/>
+                            {% else %}
+                                <img src="{{ article.image_article.image.url }}" alt="{{ article.titre }}" loading="lazy"/>
+                            {% endif %}
+                            {% if article.Get_anciennete <= 3 %}
+                                <span class="actu-nouveau">{% trans "Nouveau" %}</span>
+                            {% endif %}
+                        {% if article.album %}</a>{% else %}</span>{% endif %}
+                    {% endif %}
+
+                    <div class="card-body">
+                        {% if not article.image and not article.image_article and article.Get_anciennete <= 3 %}
+                            <span class="actu-nouveau" style="position: static; display: inline-block; margin-bottom: 8px;">{% trans "Nouveau" %}</span>
+                        {% endif %}
+
+                        <h5 class="actu-titre">
+                            {% if article.album %}
+                                <a href="{% url 'portail_album' code=article.album.code %}" style="color: inherit;" title="{% trans "Cliquez ici pour accéder à l'album" %}">{{ article.titre }}</a>
+                            {% else %}
+                                {{ article.titre }}
+                            {% endif %}
+                        </h5>
+
+                        <div class="actu-meta">
+                            {{ article.date_debut|date:"j F Y" }}
+                            {% if article.auteur %}· {% trans "par" %} {% firstof article.auteur.get_short_name article.auteur %}{% endif %}
+                        </div>
+
+                        <div class="actu-texte">{{ article.texte|safe }}</div>
+
+                        {% if article.document or article.album or article.sondage %}
+                            <div class="actu-liens">
+                                {% if article.album %}
+                                    <a href="{% url 'portail_album' code=article.album.code %}" class="btn btn-sm btn-outline-primary" title="{% trans "Cliquez ici pour accéder à l'album" %}">
+                                        <i class="fa fa-photo margin-r-5"></i>{{ article.album.titre }}
+                                    </a>
+                                {% endif %}
+                                {% if article.sondage %}
+                                    <a href="{% url 'portail_sondage' code=article.sondage.code %}" class="btn btn-sm btn-outline-primary" title="{% trans "Cliquez ici pour accéder au formulaire" %}">
+                                        <i class="fa fa-file-text-o margin-r-5"></i>{{ article.sondage.titre }}
+                                    </a>
+                                {% endif %}
+                                {% if article.document %}
+                                    <a href="{{ article.document.url }}" class="btn btn-sm btn-outline-secondary" target="_blank" title="{% trans "Cliquez ici pour ouvrir le document dans un nouvel onglet" %}">
+                                        <i class="fa fa-paperclip margin-r-5"></i>{{ article.document_titre }}
+                                    </a>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+        {% endfor %}
+    </div>
+
+{% endfor %}

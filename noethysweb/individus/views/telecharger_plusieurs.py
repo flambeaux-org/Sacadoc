@@ -1,27 +1,33 @@
 import zipfile
 from io import BytesIO
-from django.http import HttpResponse
+from django.http import HttpResponse, Http404
 from django.views import View
-from django.shortcuts import get_object_or_404
-from core.models import Piece
+from core.views.base import CustomView
+from individus.views.liste_pieces_fournies import Get_pieces_accessibles
 
 
-class Telecharger_plusieurs(View):
+class Telecharger_plusieurs(CustomView, View):
+    menu_code = "liste_pieces_fournies"
 
     def post(self, request, *args, **kwargs):
         # Récupérer les IDs des fichiers sélectionnés
-        file_ids = request.POST.getlist('files')
-        print(request.POST.getlist("files"))
+        file_ids = [i for i in request.POST.getlist("files") if i.isdigit()]
         if not file_ids:
             return HttpResponse("Aucun fichier sélectionné", status=400)
+
+        # Seules les pièces des structures de l'utilisateur sont téléchargeables
+        pieces = Get_pieces_accessibles(request.user).select_related("type_piece", "individu").filter(idpiece__in=file_ids)
+        if pieces.count() != len(set(file_ids)):
+            raise Http404
 
         # Créer un objet BytesIO pour stocker le zip en mémoire
         buffer = BytesIO()
 
         # Créer un fichier zip en mémoire
         with zipfile.ZipFile(buffer, 'w') as zip_file:
-            for file_id in file_ids:
-                piece = get_object_or_404(Piece, idpiece=file_id)
+            for piece in pieces:
+                if not piece.document:
+                    continue
                 document_path = piece.document.path
 
                 # Récupération des informations pertinentes pour le titre du document
