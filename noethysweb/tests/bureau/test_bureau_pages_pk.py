@@ -2,7 +2,7 @@
 
 The routes are discovered like in test_bureau_pages; the object is built by introspecting the model
 (required fields filled with a dummy value, required foreign keys created recursively). Models that
-cannot be built that way are skipped and listed in NON_CONSTRUITS.
+cannot be built that way are listed in NON_CONSTRUITS (skipped); any other failure to build fails the test.
 """
 
 import datetime
@@ -76,15 +76,18 @@ MODELE_DU_PK = {
 }
 
 
+def test_decouverte_pk_non_vide():
+    """Guard against the parametrization below silently covering nothing."""
+    assert len(PK_ROUTES) > 100
+    assert set(NON_CONSTRUITS) <= set(PK_ROUTES)
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize("name", _avec_bugs(PK_ROUTES))
 def test_page_avec_pk(directeur_client, famille_bureau, name):
     if name in NON_CONSTRUITS:
         pytest.skip(NON_CONSTRUITS[name])
     model = apps.get_model("core", MODELE_DU_PK[name]) if name in MODELE_DU_PK else VIEW_CLASS[name].model
-    try:
-        obj = construire(model)
-    except Exception as exc:  # noqa: BLE001
-        pytest.skip("objet non constructible (%s): %r" % (model.__name__, exc))
+    obj = construire(model)  # a model that cannot be built must be added to NON_CONSTRUITS, not skipped silently
     response = directeur_client.get(reverse(name, kwargs={"pk": obj.pk}))
     assert response.status_code == 200, name
