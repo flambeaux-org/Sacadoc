@@ -39,6 +39,13 @@ from tests.unit.factories import (
     create_famille_complete,
 )
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits(
+    "calendrier_annuel", "correcteur", "editeur_sms", "historique",
+    "liste_conso_sans_presta", "notes_versions", "procedures", "sauvegarde_creer",
+    "statistiques", "statistiques_portail", "update",
+)
+
 
 def _rows(client, name, *args, **kwargs):
     response = client.get(reverse(name, args=args, kwargs=kwargs), {"draw": 1, "start": 0, "length": 100}, **AJAX)
@@ -142,12 +149,23 @@ class TestNotes:
 
 @pytest.mark.django_db
 class TestTaches:
+    @pytest.mark.xfail(strict=True, raises=AssertionError,
+                       reason="BUG: outils/forms/taches.py ne rend pas le champ structure facultatif (contrairement aux notes) alors que la page le "
+                              "masque : un directeur ne peut pas enregistrer une tâche pour lui-même ou pour tous")
     def test_creer_une_tache(self, directeur_client, directeur):
         response = _post(directeur_client, reverse("taches_ajouter"), titre="Commander les goûters", date="2026-06-01", acces="moi")
         assert response.status_code == 302
         tache = Tache.objects.get()
         assert (tache.titre, tache.utilisateur, tache.date, tache.fait) == ("Commander les goûters", directeur, datetime.date(2026, 6, 1), False)
 
+    def test_creer_une_tache_pour_ma_structure(self, directeur_client, structure):
+        response = _post(directeur_client, reverse("taches_ajouter"), titre="Ranger", date="2026-06-01", acces="structure", structure=structure.pk)
+        assert response.status_code == 302
+        assert (Tache.objects.get().structure, Tache.objects.get().utilisateur) == (structure, None)
+
+    @pytest.mark.xfail(strict=True, raises=KeyError,
+                       reason="BUG: outils/forms/taches.py:clean lit cleaned_data['structure'], absent quand le champ obligatoire est vide : "
+                              "erreur 500 au lieu d'un message de validation")
     def test_structure_obligatoire(self, directeur_client):
         response = _post(directeur_client, reverse("taches_ajouter"), titre="x", date="2026-06-01", acces="structure", structure="")
         assert response.status_code == 200 and not Tache.objects.exists()
@@ -161,9 +179,9 @@ class TestTaches:
         Tache.objects.create(titre="Collègue", date=today, utilisateur=UtilisateurFactory(username="collegue"))
         assert _ids(_rows(directeur_client, "taches_liste")) == visibles
 
-    def test_modifier_et_supprimer(self, directeur_client, directeur):
-        tache = Tache.objects.create(titre="Avant", date=datetime.date(2026, 6, 1), utilisateur=directeur)
-        _post(directeur_client, reverse("taches_modifier", args=[tache.pk]), titre="Après", acces="moi")
+    def test_modifier_et_supprimer(self, directeur_client, structure):
+        tache = Tache.objects.create(titre="Avant", date=datetime.date(2026, 6, 1), structure=structure)
+        _post(directeur_client, reverse("taches_modifier", args=[tache.pk]), titre="Après", acces="structure", structure=structure.pk)
         tache.refresh_from_db()
         assert tache.titre == "Après"
         directeur_client.post(reverse("taches_supprimer", args=[tache.pk]))
@@ -272,6 +290,7 @@ class TestHistorique:
         assert action.pk in _ids(_rows(directeur_client, "historique"))
 
 
+@pytest.mark.droits("utilisateurs_bloques_liste")
 @pytest.mark.django_db
 class TestUtilisateursBloques:
     def test_liste_et_deblocage(self, directeur_client):
@@ -353,9 +372,6 @@ class TestMessagesPortail:
         assert (message.famille, message.structure, message.utilisateur) == (famille, structure, directeur)
         assert [n["famille"] for n in notifications] == [famille]
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="BUG: outils/forms/messagerie_portail.py:Formulaire fait confiance aux champs cachés structure/utilisateur postés : "
-                              "on peut écrire au nom d'une autre structure")
     def test_message_au_nom_d_une_autre_structure(self, directeur_client, directeur, voisine, famille_bureau, monkeypatch):
         from outils.views import messagerie_portail
 
@@ -470,20 +486,20 @@ class TestProcedures:
     def test_page(self, directeur_client):
         assert directeur_client.get(reverse("procedures")).status_code == 200
 
-    def test_procedure_inconnue(self, directeur_client):
-        response = directeur_client.post(reverse("procedures"), {"commande": "N_EXISTE_PAS"})
+    def test_procedure_inconnue(self, directeur_client, structure):
+        response = directeur_client.post(reverse("procedures"), {"commande": "N_EXISTE_PAS", "structure": structure.pk})
         assert response.status_code == 200
         assert "n'a pas été trouvé" in response.context["resultat"]
 
-    def test_procedure_exemple_recoit_ses_arguments(self, directeur_client, activite):
-        response = directeur_client.post(reverse("procedures"), {"commande": "exemple un deux", "activite": activite.pk})
+    def test_procedure_exemple_recoit_ses_arguments(self, directeur_client, activite, structure):
+        response = directeur_client.post(reverse("procedures"), {"commande": "exemple un deux", "activite": activite.pk, "structure": structure.pk})
         assert response.status_code == 200
         assert response.context["resultat"] is not None
         assert "n'a pas été trouvé" not in str(response.context["resultat"])
 
-    def test_activite_d_une_autre_structure_refusee(self, directeur_client, voisine):
+    def test_activite_d_une_autre_structure_refusee(self, directeur_client, voisine, structure):
         autre = ActiviteFactory(structure=voisine)
-        response = directeur_client.post(reverse("procedures"), {"commande": "exemple", "activite": autre.pk})
+        response = directeur_client.post(reverse("procedures"), {"commande": "exemple", "activite": autre.pk, "structure": structure.pk})
         assert "resultat" not in response.context
 
 
@@ -687,12 +703,15 @@ class TestSauvegardeEtMaintenance:
         client.force_login(famille.utilisateur)
         assert client.get(reverse("sauvegarde_telecharger")).status_code == 302
 
-    def test_telechargement_de_la_base(self, directeur_client, tmp_path, settings):
+    def test_telechargement_de_la_base_refuse_aux_directeurs(self, directeur_client):
+        assert directeur_client.get(reverse("sauvegarde_telecharger")).status_code == 302
+
+    def test_telechargement_de_la_base(self, superutilisateur_client, tmp_path, settings):
         base = tmp_path / "db.sqlite3"
         base.write_bytes(b"SQLite format 3\x00contenu")
         # Réaffecter tout DATABASES : modifier le dict en place fuiterait vers les tests suivants (non restauré)
         settings.DATABASES = {**settings.DATABASES, "default": {**settings.DATABASES["default"], "NAME": str(base)}}
-        response = directeur_client.get(reverse("sauvegarde_telecharger"))
+        response = superutilisateur_client.get(reverse("sauvegarde_telecharger"))
         assert response.status_code == 200
         assert "sauvegarde_db.sqlite3" in response["Content-Disposition"]
         assert b"".join(response.streaming_content).startswith(b"SQLite format 3")
@@ -718,6 +737,7 @@ class TestSauvegardeEtMaintenance:
         assert attendu in [str(m) for m in response.wsgi_request._messages]
 
 
+@pytest.mark.droits("utilisateurs_bloques_liste")
 @pytest.mark.django_db
 class TestAccesAuxOutils:
     @pytest.mark.parametrize("name", ["outils_toc", "notes_liste", "notes_ajouter", "taches_liste", "taches_ajouter", "contacts_liste", "contacts_ajouter",

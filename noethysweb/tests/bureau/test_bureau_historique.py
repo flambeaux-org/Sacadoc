@@ -31,11 +31,11 @@ class TestHistorique:
         famille, _t, _e = famille_bureau
         assert directeur_client.get(reverse("famille_historique", args=[famille.pk])).status_code == 200
 
-    def test_ajout_d_une_note_trace(self, directeur_client, directeur, famille_bureau):
+    def test_ajout_d_une_note_trace(self, directeur_client, directeur, famille_bureau, structure):
         famille, _t, _e = famille_bureau
         url = reverse("famille_notes_ajouter", args=[famille.pk])
         data = build_form_data(directeur_client.get(url).context["form"], famille=famille.pk,
-                               texte="Appel des parents", acces="tous")
+                               texte="Appel des parents", acces="structure", structure=structure.pk)
         directeur_client.post(url, data)
 
         entree = Historique.objects.get(famille=famille, titre="Ajouter une note")
