@@ -58,6 +58,12 @@ def _fetch_releases():
     return releases
 
 
+def refresh_releases():
+    """Vide le cache et interroge GitHub à nouveau. Renvoie False si GitHub est injoignable."""
+    cache.delete(CACHE_KEY_RELEASES)
+    return _fetch_releases() is not None
+
+
 def _check_release(release, version_actuelle=None):
     """Renvoie le tag de la release s'il est plus récent que la version actuelle, sinon None."""
     version_actuelle = version_actuelle or version.VERSION

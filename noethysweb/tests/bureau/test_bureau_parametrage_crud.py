@@ -107,8 +107,8 @@ class TestTypesPieces:
             ({"validite_type": "DATE", "validite_date": "2999-01-31"}, "d2999-01-31"),
         ],
     )
-    def test_duree_validite_encodee(self, directeur_client, extra, attendu):
-        r = post_ajouter(directeur_client, "types_pieces_ajouter", nom="Assurance", public="individu", **extra)
+    def test_duree_validite_encodee(self, directeur_client, structure, extra, attendu):
+        r = post_ajouter(directeur_client, "types_pieces_ajouter", nom="Assurance", public="individu", structure=structure.pk, **extra)
         assert_redirect(r)
         assert TypePiece.objects.get(nom="Assurance").duree_validite == attendu
 
@@ -125,8 +125,13 @@ class TestTypesPieces:
         assert champ in r.context["form"].errors
         assert not TypePiece.objects.exists()
 
-    def test_piece_organisateur_sans_structure(self, directeur_client):
-        assert_redirect(post_ajouter(directeur_client, "types_pieces_ajouter", nom="Carte identité", public="individu", validite_type="ILLIMITEE", structure=""))
+    def test_un_directeur_ne_cree_pas_de_piece_pour_tout_l_organisateur(self, directeur_client):
+        r = post_ajouter(directeur_client, "types_pieces_ajouter", nom="Carte identité", public="individu", validite_type="ILLIMITEE", structure="")
+        assert r.status_code == 200 and "structure" in r.context["form"].errors
+        assert not TypePiece.objects.exists()
+
+    def test_piece_organisateur_sans_structure(self, superutilisateur_client):
+        assert_redirect(post_ajouter(superutilisateur_client, "types_pieces_ajouter", nom="Carte identité", public="individu", validite_type="ILLIMITEE", structure=""))
         assert TypePiece.objects.get(nom="Carte identité").structure is None
 
 
@@ -219,16 +224,15 @@ class TestActivites:
         assert activite.pk in ids and autre.pk not in ids
 
     @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG: parametrage/views/activites_groupes.py:Onglet ne vérifie pas que l'activité appartient aux structures de l'utilisateur")
-    def test_directeur_autre_structure_ne_peut_pas_creer_de_groupe(self, client, organisateur, activite):
-        from tests.unit.factories import StructureFactory, UtilisateurFactory
+    def test_directeur_autre_structure_ne_peut_pas_creer_de_groupe(self, directeur_client, organisateur):
+        from tests.unit.factories import ActiviteFactory
 
-        autre = UtilisateurFactory(username="autre")
-        autre.structures.add(StructureFactory())
-        client.force_login(autre)
-        post_ajouter(client, "activites_groupes_ajouter", args=[activite.pk], activite=activite.pk, nom="Intrus", type_nbre_inscrits="NON")
+        activite = ActiviteFactory(nom="Activité autre structure")
+        post_ajouter(directeur_client, "activites_groupes_ajouter", args=[activite.pk], activite=activite.pk, nom="Intrus", type_nbre_inscrits="NON")
         assert not Groupe.objects.filter(nom="Intrus").exists()
 
 
+@pytest.mark.droits("structures_liste")
 @pytest.mark.django_db
 class TestStructures:
     def test_creation_associe_le_createur(self, directeur_client, directeur):
@@ -256,7 +260,7 @@ class TestPermissions:
     def employe(self, client, organisateur):
         from tests.unit.factories import UtilisateurFactory
 
-        user = UtilisateurFactory(username="employe", is_superuser=False)
+        user = UtilisateurFactory(username="employe", is_staff=False, is_superuser=False)
         client.force_login(user)
         return user
 
@@ -283,6 +287,7 @@ class TestPermissions:
         assert client.get(reverse("secteurs_liste")).status_code in (302, 403)
 
 
+@pytest.mark.droits("modes_reglements_liste")
 @pytest.mark.django_db
 class TestModesReglements:
     def test_cycle(self, directeur_client):
@@ -303,6 +308,7 @@ class TestModesReglements:
         assert r.status_code == 200 and "label" in r.context["form"].errors
 
 
+@pytest.mark.droits("modeles_emails_liste")
 @pytest.mark.django_db
 class TestModelesEmails:
     def post_modele(self, client, categorie="saisie_libre", **kw):

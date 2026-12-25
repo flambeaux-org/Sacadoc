@@ -14,6 +14,8 @@ from core.models import (
     TypeEvenementCollaborateur,
     TypePosteCollaborateur,
 )
+from tests.bureau.conftest import ajouter_au_groupe
+from tests.bureau.groupes import DIRECTEURS
 from tests.unit.factories import StructureFactory, UtilisateurFactory
 
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
@@ -63,7 +65,8 @@ def collab(db):
 @pytest.fixture
 def autre_directeur(db, organisateur):
     """Un autre directeur, rattaché à une autre structure."""
-    user = UtilisateurFactory(username="autre_directeur")
+    user = UtilisateurFactory(username="autre_directeur", is_staff=False, is_superuser=False)
+    ajouter_au_groupe(user, "DIRECTEURS", DIRECTEURS)
     user.structures.add(StructureFactory(nom="Autre structure"))
     return user
 
