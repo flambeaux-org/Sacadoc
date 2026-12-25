@@ -46,13 +46,16 @@ def paiement_tpe(request):
     montant_raw = request.POST.get("montant")
 
     try:
-        # Conversion du montant en float (gestion virgule et point)
-        montant = float(str(montant_raw).replace(',', '.'))
-        prestation = Prestation.objects.get(pk=id_prestation)
+        # Montant en Decimal au centime (gestion virgule et point) : un float perdait un centime (19.99 * 100)
+        montant = decimal.Decimal(str(montant_raw).replace(',', '.')).quantize(decimal.Decimal("0.01"))
+        if not montant.is_finite():
+            raise ValueError
+        # Uniquement une prestation de la famille connectée
+        prestation = Prestation.objects.get(pk=id_prestation, famille=request.user.famille)
         activite = prestation.activite
         # IMPORTANT : On passe en majuscules et on enlève les espaces
         plateforme = str(activite.pay_org_tpe).upper().strip()
-    except (Prestation.DoesNotExist, ValueError, TypeError) as e:
+    except (Prestation.DoesNotExist, ValueError, TypeError, decimal.InvalidOperation) as e:
         return JsonResponse({"success": False, "erreur": "Données invalides"}, status=400)
 
         # 1. On récupère les prestations et on calcule le déjà réglé via l'annotation
@@ -88,8 +91,8 @@ def paiement_tpe(request):
 
 
         # 3. Définition de vos variables de limites
-    montant_min = float(0.5)
-    montant_max = float(total_restant['reste_a_payer'])
+    montant_min = decimal.Decimal("0.50")
+    montant_max = total_restant['reste_a_payer']
 
         # 4. Bloc de validation
     if montant < montant_min:
@@ -100,8 +103,6 @@ def paiement_tpe(request):
                 "success": False,
                 "erreur": f"Le montant saisi ({montant:.2f} €) dépasse le montant total restant à régler pour cette activité ({montant_max:.2f} €). Vous ne pouvez pas payer des activités différentes en même temps."
             }, status=400)
-
-    print(f"=== INIT PAIEMENT : {plateforme} ===")
 
     # --- CAS HELLOASSO ---
     if plateforme == "HELLOASSO":
@@ -171,7 +172,7 @@ def paiement_tpe(request):
                     'price_data': {
                         'currency': 'eur',
                         'product_data': {'name': f"Prestation {prestation.idprestation}"},
-                        'unit_amount': int(montant * 100),
+                        'unit_amount': int(montant * 100),  # Decimal au centime : valeur exacte
                     },
                     'quantity': 1,
                 }],
