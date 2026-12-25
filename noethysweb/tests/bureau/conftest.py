@@ -19,6 +19,7 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.db.models.fields.files import FieldFile
+from django.test import Client
 from tests.bureau.groupes import COMPTA, DIRECTEURS
 from tests.unit.factories import (
     ActiviteFactory,
@@ -130,6 +131,16 @@ def directeur(db, request, organisateur, structure):
 @pytest.fixture
 def directeur_client(client, directeur):
     client.force_login(directeur)
+    return client
+
+
+@pytest.fixture
+def superutilisateur_client(db, organisateur, structure):
+    """For the tests checking that a page works whatever the permissions; use `directeur_client` otherwise."""
+    user = UtilisateurFactory(username="superutilisateur")
+    user.structures.add(structure)
+    client = Client()
+    client.force_login(user)
     return client
 
 
