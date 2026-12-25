@@ -6,7 +6,8 @@ aide, core is covered automatically. fiche_famille / fiche_individu (test_bureau
 and portail are excluded.
 
 Three families of checks:
-- routes without kwargs: superuser 200, anonymous -> login, portail account refused, limited staff;
+- routes without kwargs: superuser 200, directors 200 on the pages of their groups, anonymous -> login,
+  portail account and staff without permission refused;
 - routes with a ``pk``: one object is built by introspecting the model, then GET modifier/supprimer;
 - secure_ajax endpoints: 400 without XHR, 403 for anonymous and portail accounts.
 """
@@ -15,6 +16,7 @@ import pytest
 from datatableview.exceptions import ColumnError
 from django.urls import NoReverseMatch, URLResolver, get_resolver, reverse
 from tests.bureau.conftest import AJAX
+from tests.bureau.groupes import COMPTA, DIRECTEURS
 from tests.unit.factories import UtilisateurFactory
 
 EXCLUDED_APPS = {"portail", "fiche_famille", "fiche_individu"}
@@ -133,7 +135,7 @@ def pas_de_reseau(monkeypatch):
 
 @pytest.fixture
 def staff_sans_droits(db, organisateur, structure):
-    user = UtilisateurFactory(username="sans_droits", is_superuser=False)
+    user = UtilisateurFactory(username="sans_droits", is_staff=False, is_superuser=False)
     user.structures.add(structure)
     return user
 
@@ -141,15 +143,15 @@ def staff_sans_droits(db, organisateur, structure):
 @pytest.mark.django_db
 class TestPagesSuperuser:
     @pytest.mark.parametrize("name", _avec_bugs([n for n in SANS_ARGS if n not in IGNORES]))
-    def test_get(self, directeur_client, famille_bureau, name):
-        response = directeur_client.get(reverse(name))
+    def test_get(self, superutilisateur_client, famille_bureau, name):
+        response = superutilisateur_client.get(reverse(name))
         if name in REDIRECTIONS:
             assert response.status_code == 302, name
             assert response["Location"].startswith("/utilisateur/"), name
         else:
             assert response.status_code == 200, name
 
-    def test_accueil_survit_a_une_reponse_github_invalide(self, directeur_client, monkeypatch):
+    def test_accueil_survit_a_une_reponse_github_invalide(self, superutilisateur_client, monkeypatch):
         """A 404 from raw.githubusercontent.com must not take the home page down."""
         from outils.utils import utils_update
 
@@ -158,12 +160,29 @@ class TestPagesSuperuser:
             text = "404: Not Found"
 
         monkeypatch.setattr(utils_update.requests, "get", lambda *a, **k: Reponse())
-        assert directeur_client.get(reverse("accueil")).status_code == 200
+        assert superutilisateur_client.get(reverse("accueil")).status_code == 200
 
     def test_decouverte_non_vide(self):
         """Guard against the discovery silently finding nothing."""
         assert len(SANS_ARGS) > 300
         assert len(AJAX_ROUTES) > 150
+
+
+def _pages_du_groupe(codes):
+    """Pages without argument given by the permissions of a group (menu_code, or url_liste for the CRUD pages)."""
+    return [n for n in SANS_ARGS if n not in IGNORES
+            and (MENU_CODE[n] or getattr(VIEW_CLASS[n], "url_liste", None)) in codes]
+
+
+@pytest.mark.django_db
+class TestPagesDirecteur:
+    @pytest.mark.parametrize("name", _avec_bugs(_pages_du_groupe(DIRECTEURS)))
+    def test_pages_du_groupe_directeurs(self, directeur_client, famille_bureau, name):
+        assert directeur_client.get(reverse(name)).status_code == 200
+
+    @pytest.mark.parametrize("name", _avec_bugs(_pages_du_groupe(COMPTA)))
+    def test_pages_du_groupe_compta(self, directeur_client, compta, famille_bureau, name):
+        assert directeur_client.get(reverse(name)).status_code == 200
 
 
 @pytest.mark.django_db
