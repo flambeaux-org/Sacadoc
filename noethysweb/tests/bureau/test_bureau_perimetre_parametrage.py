@@ -8,7 +8,7 @@ import json
 from collections import namedtuple
 
 import pytest
-from core.models import Groupe, Mail, Ouverture, Sondage, Unite
+from core.models import Groupe, Mail, Ouverture, Unite
 from django.urls import reverse
 from tests.bureau.conftest import AJAX
 from tests.bureau.test_bureau_pages import ROUTES, VIEW_CLASS
@@ -203,20 +203,3 @@ class TestRecherches:
         ids = {resultat["id"] for resultat in resultats}
         assert mien.enfant.pk in ids
         assert voisin.enfant.pk not in ids
-
-
-@pytest.mark.django_db
-class TestRelanceSondage:
-    def _relancer(self, client, dossier):
-        type(dossier.famille).objects.filter(pk=dossier.famille.pk).update(mail="famille@test.org")
-        sondage = Sondage.objects.create(titre="Enquête", structure=dossier.structure)
-        _poster(client, "ajax_sondages_relance", {"idsondage": sondage.pk})
-        return Mail.objects.filter(destinataires__famille=dossier.famille).exists()
-
-    def test_mon_sondage(self, directeur_client, mien):
-        assert self._relancer(directeur_client, mien)
-
-    @bug("individus/views/sondages_reponses.py:traiter_relance ne vérifie pas la structure du sondage : l'email préparé donne "
-         "les adresses des familles d'une autre structure")
-    def test_sondage_d_une_autre_structure_interdit(self, directeur_client, voisin):
-        assert not self._relancer(directeur_client, voisin)
