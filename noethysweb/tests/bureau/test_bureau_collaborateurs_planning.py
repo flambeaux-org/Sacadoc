@@ -28,6 +28,9 @@ from tests.bureau.collaborateurs_fixtures import AJAX, dans, lignes_liste, make_
 
 JOUR = datetime.timedelta(days=1)
 
+# Droits commentés dans menu.py : aucun groupe ne les donne, seul un superutilisateur ouvre ces pages en production
+pytestmark = pytest.mark.droits("planning_collaborateurs", "appliquer_modele_planning", "fusionner_contrats_word")
+
 
 def lundi(semaine=0):
     debut = datetime.date(2999, 3, 1)
