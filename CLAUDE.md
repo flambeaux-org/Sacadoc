@@ -88,12 +88,11 @@ Permissions are generated from the menu (`core/views/menu.py`) by `core/utils/ut
 - **User-entered formulas:** evaluate them with `core/utils/utils_expression.py`, never `eval()`.
 - **Personal data:** the database holds children's medical and family data. Don't put real data in tests, fixtures, logs or issues.
 - **Documents:** PDFs use ReportLab (`core/utils/utils_impression.py`, templates in `utils_modeles_documents.py`), Word merges `utils_fusion_word.py`, Excel exports `xlsxwriter`.
-- **Plugins:** see `noethysweb/plugins/README.txt`.
 
 ## Pull requests
 
 - Write the title and description in French, and keep them concise: what changes and why.
-- Include a screenshot of every page created or modified, taken with test data only (no real people). `gh` cannot upload images: if you can't attach the screenshot, say so and ask the author to add it in the PR on GitHub.
+- Include a screenshot of every page created or modified, taken with test data only (no real people). Attach it with `gh pr create --attach './page.png#Description'` (also on `gh pr edit` and `gh pr comment`; needs gh 2.99.0 or later).
 
 ## Settings and releases
 
