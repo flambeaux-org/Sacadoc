@@ -794,6 +794,7 @@ def modele_inscription(db):
 
 
 @pytest.mark.django_db
+@pytest.mark.droits("inscriptions_email")
 class TestImpressionEtEmail:
     @pytest.mark.parametrize("url_name", ["inscriptions_impression", "inscriptions_email"])
     def test_page(self, directeur_client, modele_inscription, url_name):

@@ -282,6 +282,7 @@ def _modifier(client, camp, inscriptions, **options):
 
 
 @pytest.mark.django_db
+@pytest.mark.droits("inscriptions_modifier")
 class TestModifierParLot:
     def test_selection_ne_propose_que_mes_activites(self, directeur_client, camp, activite_voisine):
         queryset = directeur_client.get(reverse("inscriptions_modifier")).context["form"].fields["activite"].queryset
@@ -456,6 +457,7 @@ def _changer_groupe(client, camp, inscriptions, groupe, date_application="2026-0
 
 
 @pytest.mark.django_db
+@pytest.mark.droits("inscriptions_changer_groupe")
 class TestChangerGroupeParLot:
     def test_selection_ne_propose_que_mes_activites(self, directeur_client, camp, activite_voisine):
         url = reverse("inscriptions_changer_groupe")

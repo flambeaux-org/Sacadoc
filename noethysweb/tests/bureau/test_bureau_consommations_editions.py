@@ -13,6 +13,9 @@ from tests.bureau.consommations_helpers import (  # noqa: F401
 )
 from tests.bureau.test_bureau_consommations_listes import creer_conso
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits("edition_liste_conso", "etat_global")
+
 
 @pytest.fixture(autouse=True)
 def media(settings, tmp_path):
