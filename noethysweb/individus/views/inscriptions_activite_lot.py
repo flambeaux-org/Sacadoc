@@ -16,6 +16,8 @@ from core.models import Inscription, Activite, Groupe, Rattachement, Cotisation,
 from core.utils import utils_texte
 from django.shortcuts import render
 from django.http import HttpResponse, HttpResponseRedirect
+from django.views import View
+from core.views.base import CustomView
 
 
 
@@ -142,24 +144,40 @@ def check_inscriptions_existantes(request, activite, individu, famille, instance
             return False
     return True
 
-# Vue pour gérer l'inscription en lot
-def lancer_inscriptions(request, activite, groupe, tarif, listepk):
-    # Affichage de débogage pour vérifier les valeurs
-    tarif_f=tarif
-    if ',' in listepk:
-        liste_ids = listepk.split(',')  # Décomposer la chaîne en plusieurs IDs
-    else:
-        liste_ids = [listepk]
+def _ids(texte):
+    return [int(valeur) for valeur in texte.split(",") if valeur.isdigit()]
 
-    # Pour chaque ID dans la liste listepk, effectuer les actions suivantes
-    for pk in liste_ids:
-        try:
-            individu = Individu.objects.get(idindividu=pk)
-            ratt = Rattachement.objects.get(individu=individu)
-            famille = ratt.famille
-        except Individu.DoesNotExist:
-            messages.add_message(request, messages.ERROR, f"Merci de selectionner au moins un individu et un groupe.")
-            continue  # Passer à l'élément suivant de la liste
+
+class Lancer_inscriptions(CustomView, View):
+    """ Inscription en lot : POST uniquement, limitée aux structures de l'utilisateur """
+    menu_code = "inscriptions_activite_lot"
+
+    def post(self, request, activite, groupe, tarif, listepk):
+        url_liste = reverse("inscriptions_activite_lot")
+        activites_autorisees = Activite.objects.filter(structure__in=request.user.structures.all())
+        activite_f = activites_autorisees.filter(pk__in=_ids(activite)[:1]).first()
+        groupe_f = Groupe.objects.filter(pk__in=_ids(groupe)[:1], activite=activite_f).first() if activite_f else None
+        if not activite_f or not groupe_f:
+            messages.add_message(request, messages.ERROR, "Merci de sélectionner une activité et un groupe.")
+            return HttpResponseRedirect(url_liste)
+
+        # Seuls les tarifs de l'activité et les individus de la liste sont acceptés
+        tarifs = Tarif.objects.filter(pk__in=_ids(tarif), activite=activite_f)
+        individus = Individu.objects.filter(pk__in=_ids(listepk), inscription__activite__in=activites_autorisees).distinct()
+        lancer_inscriptions(request, activite_f, groupe_f, tarifs, individus)
+        return HttpResponseRedirect(url_liste)
+
+
+# Vue pour gérer l'inscription en lot
+def lancer_inscriptions(request, activite_f, groupe_f, tarifs_selectionnes, individus):
+    activite = activite_f.pk
+    for individu in individus:
+        rattachements = list(Rattachement.objects.select_related("famille").filter(individu=individu))
+        if len(rattachements) != 1:
+            # Famille ambiguë (individu rattaché à plusieurs familles) : à inscrire depuis sa fiche
+            messages.add_message(request, messages.ERROR, f"{individu} est rattaché à plusieurs familles : inscription à faire depuis sa fiche.")
+            continue
+        famille = rattachements[0].famille
 
         # Vérification des inscriptions existantes
         if not check_inscriptions_existantes(request=request, activite=activite, individu=individu, famille=famille):
@@ -172,8 +190,6 @@ def lancer_inscriptions(request, activite, groupe, tarif, listepk):
             continue
 
         logger.debug(f"Création de l'inscription pour {individu} dans l'activité {activite}")
-        activite_f = Activite.objects.get(idactivite=activite)
-        groupe_f = Groupe.objects.get(idgroupe=groupe)
 
         # Crée l'inscription pour cet individu
         inscription = Inscription.objects.create(
@@ -188,33 +204,17 @@ def lancer_inscriptions(request, activite, groupe, tarif, listepk):
         )
         logger.debug(f"Inscription créée : {inscription}")
 
-        #Création ET modification prestations !!!! La modif est bloqué pas plus haut la vérif d'une iscription existante mais dans la théorie on modifie la prestation et pas seulement la crée
-        if ',' in tarif_f:
-            liste_tarif = tarif_f.split(',')  # Décomposer la chaîne en plusieurs IDs
-        else:
-            liste_tarif = [tarif_f]
-
-        # Récupérer les objets Tarif correspondants
-        tarifs_objects = Tarif.objects.filter(pk__in=liste_tarif )
-
-        # Récupérer les descriptions correspondantes depuis la base de données
-        descriptions_tarifs = Tarif.objects.filter(pk__in=liste_tarif).values_list('description', flat=True)
-
-        # Récupérer les objets Tarif correspondants aux descriptions
-        tarifs_objects = Tarif.objects.filter(description__in=descriptions_tarifs)
-        tarifs_selectionnes = tarifs_objects.filter(pk__in=liste_tarif)
-
-        # Récupérer les tarifs associés aux prestations existantes pour cette inscription
-        tarifs_prestations_existants = Prestation.objects.filter(
+        # Tarifs des prestations existantes (ids) comparés aux ids sélectionnés
+        ids_selectionnes = {tarif.pk for tarif in tarifs_selectionnes}
+        tarifs_prestations_existants = set(Prestation.objects.filter(
             individu=individu,
             famille=famille,
             activite=activite,
-        ).values_list('tarif', flat=True)
+        ).values_list('tarif', flat=True))
 
-        # Comparer les tarifs sélectionnés avec ceux des prestations existantes
-        # Supprimer les tarifs en trop
+        # Supprimer les prestations des tarifs non sélectionnés
         for tarif_prestation_existant in tarifs_prestations_existants:
-            if tarif_prestation_existant not in tarifs_selectionnes:
+            if tarif_prestation_existant not in ids_selectionnes:
                 # Supprimer les prestations associées au tarif
                 Prestation.objects.filter(
                     tarif=tarif_prestation_existant,
@@ -225,7 +225,7 @@ def lancer_inscriptions(request, activite, groupe, tarif, listepk):
 
             # Créer une prestation pour chaque tarif
         for tarif in tarifs_selectionnes:
-                if tarif not in tarifs_prestations_existants:
+                if tarif.pk not in tarifs_prestations_existants:
                     tarif_ligne = TarifLigne.objects.get(tarif_id=tarif.pk)
                     montant_unique = tarif_ligne.montant_unique
                     nouvelle_prestation = Prestation.objects.create(
@@ -246,10 +246,6 @@ def lancer_inscriptions(request, activite, groupe, tarif, listepk):
                     )
         logger.debug(f"Prestation créée : {individu}")
         messages.add_message(request, messages.SUCCESS, f"L'inscription a bien été enregistrée pour {individu}")
-
-    # Redirection à la fin de la boucle
-    url_liste = reverse("inscriptions_activite_lot")  # Utiliser le nom de l'URL de la liste
-    return HttpResponseRedirect(url_liste)
 
 
 
