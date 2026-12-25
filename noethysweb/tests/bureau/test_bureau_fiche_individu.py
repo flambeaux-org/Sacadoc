@@ -116,16 +116,16 @@ class TestRegimesAlimentaires:
 
 @pytest.mark.django_db
 class TestNotesIndividu:
-    def test_crud_note(self, directeur_client, famille_bureau):
+    def test_crud_note(self, directeur_client, famille_bureau, structure):
         famille, _t, enfant = famille_bureau
         url = _url("individu_notes_ajouter", famille, enfant)
         assert_redirect(_post_form(directeur_client, url, individu=enfant.pk,
-                                   texte="Ne fait pas la sieste", acces="tous"))
+                                   texte="Ne fait pas la sieste", acces="structure", structure=structure.pk))
         note = Note.objects.get(individu=enfant)
 
         url = _url("individu_notes_modifier", famille, enfant, pk=note.pk)
         assert_redirect(_post_form(directeur_client, url, individu=enfant.pk,
-                                   texte="Fait la sieste", acces="tous"))
+                                   texte="Fait la sieste", acces="structure", structure=structure.pk))
         note.refresh_from_db()
         assert note.texte == "Fait la sieste"
 

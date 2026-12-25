@@ -17,7 +17,7 @@ import json
 from decimal import Decimal
 
 import pytest
-from core.models import Cotisation, DepotCotisations, Inscription, Prestation, Quotient, TypeCotisation, \
+from core.models import Cotisation, DepotCotisations, Inscription, ModeleDocument, Prestation, Quotient, TypeCotisation, \
     TypeQuotient, UniteCotisation, Utilisateur
 from dateutil.relativedelta import relativedelta
 from django.test import Client
@@ -26,6 +26,9 @@ from tests.bureau.conftest import AJAX, build_form_data
 from tests.bureau.test_bureau_prestations import _regler
 from tests.unit.factories import ActiviteFactory, InscriptionFactory, StructureFactory, \
     create_famille_complete
+
+# Rights missing from the directors' groups: in production only a superuser opens these pages
+pytestmark = pytest.mark.droits("saisie_lot_cotisations", "depots_cotisations_liste", "liste_cotisations_manquantes")
 
 
 def _aujourdhui():
@@ -226,10 +229,6 @@ class TestTypesAdhesions:
         directeur_client.post(reverse("types_cotisations_supprimer", args=[type_familial.pk]))
         assert activite.cotisations.filter(pk=type_familial.pk).exists()
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-        "BUG (périmètre): the 'Structure' field of a membership type lists every structure, a director can "
-        "attach a type to a structure he does not manage."
-    ))
     def test_structure_limitee_a_mes_structures(self, directeur_client, structure):
         autre = StructureFactory(nom="Autre structure")
         form = directeur_client.get(reverse("types_cotisations_ajouter")).context["form"]
@@ -1024,3 +1023,87 @@ class TestListeAdhesionsManquantes:
         InscriptionFactory(famille=autre, individu=ratt[1].individu, activite=autre_activite,
                            date_debut=datetime.date(2020, 1, 1))
         assert _liste_manquantes(directeur_client, [autre_activite]) == {}
+
+
+# ===========================================================================
+# 7. Périmètre : actions sur les adhésions reçues par leur identifiant
+# ===========================================================================
+
+@pytest.fixture
+def adhesion_voisine(db, organisateur):
+    """The membership of a family which is only known by another structure."""
+    structure = StructureFactory(nom="Structure voisine")
+    _u, famille, ratt = create_famille_complete(username="famille_voisine")
+    famille.mail = "voisine@test.org"
+    famille.save()
+    InscriptionFactory(famille=famille, individu=ratt[1].individu, activite=ActiviteFactory(structure=structure))
+    type_voisin = TypeCotisation.objects.create(nom="Adhésion voisine", type="famille", structure=structure)
+    unite = UniteCotisation.objects.create(type_cotisation=type_voisin, nom="2026", duree="j0-m0-a1")
+    return Cotisation.objects.create(famille=famille, type_cotisation=type_voisin, unite_cotisation=unite,
+                                     date_debut=_aujourdhui(), date_fin=_aujourdhui() + relativedelta(years=1))
+
+
+@pytest.mark.django_db
+class TestPerimetreAdhesions:
+    def test_liste_limitee_a_mes_types(self, directeur_client, famille_bureau, unite_familiale, adhesion_voisine):
+        mienne = _ajouter(directeur_client, famille_bureau[0], unite_familiale)
+        lignes = directeur_client.get(reverse("cotisations_liste"), {"draw": 1, "start": 0, "length": 100}, **AJAX).json()["data"]
+        assert {int(ligne["DT_RowId"]) for ligne in lignes} == {mienne.pk}
+
+    def _supprimer(self, client, cotisation):
+        client.post(reverse("cotisations_supprimer_plusieurs", args=[str(cotisation.pk)]))
+        return not Cotisation.objects.filter(pk=cotisation.pk).exists()
+
+    def test_supprimer_mes_adhesions(self, directeur_client, famille_bureau, unite_familiale):
+        assert self._supprimer(directeur_client, _ajouter(directeur_client, famille_bureau[0], unite_familiale))
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (périmètre): the batch deletion of the memberships list deletes the posted ids without checking their structure."
+    ))
+    def test_supprimer_les_adhesions_d_une_autre_structure_interdit(self, directeur_client, adhesion_voisine):
+        assert not self._supprimer(directeur_client, adhesion_voisine)
+
+    def _imprimees(self, client, monkeypatch, name, cotisation):
+        """Ids of the memberships printed by the endpoint (the PDF itself is tested in test_bureau_fiche_famille)."""
+        from cotisations.utils import utils_cotisations
+
+        imprimees = []
+
+        def impression(self, liste_cotisations=(), **kwargs):
+            imprimees.extend(liste_cotisations)
+            return {"nom_fichier": "x.pdf", "noms_fichiers": {pk: {"nom_fichier": "x.pdf", "valeurs": {}} for pk in liste_cotisations}}
+
+        monkeypatch.setattr(utils_cotisations.Cotisations, "Impression", impression)
+        modele = ModeleDocument.objects.create(categorie="cotisation", nom="Carte", largeur=210, hauteur=297, objets="[]")
+        client.post(reverse(name), {"cotisations_cochees": json.dumps([cotisation.pk]),
+                                    "form_modele": json.dumps({"modele": modele.pk})}, **AJAX)
+        return imprimees
+
+    @pytest.mark.parametrize("name", ["ajax_cotisations_impression_pdf", "ajax_cotisations_email_pdf"])
+    def test_imprimer_mes_adhesions(self, directeur_client, famille_bureau, unite_familiale, monkeypatch, name):
+        mienne = _ajouter(directeur_client, famille_bureau[0], unite_familiale)
+        assert self._imprimees(directeur_client, monkeypatch, name, mienne) == [mienne.pk]
+
+    @pytest.mark.parametrize("name", ["ajax_cotisations_impression_pdf", "ajax_cotisations_email_pdf"])
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (périmètre): the memberships to print or to send are read from the posted ids without checking their structure."
+    ))
+    def test_imprimer_les_adhesions_d_une_autre_structure_interdit(self, directeur_client, adhesion_voisine, monkeypatch,
+                                                                   name):
+        assert self._imprimees(directeur_client, monkeypatch, name, adhesion_voisine) == []
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (périmètre): the batch creates a membership for any posted family, even one without inscription in my structures."
+    ))
+    def test_lot_pour_une_famille_d_une_autre_structure_interdit(self, directeur_client, type_familial, unite_familiale,
+                                                                 adhesion_voisine):
+        _appliquer_lot(directeur_client, type_familial, unite_familiale, [adhesion_voisine.famille_id])
+        assert not Cotisation.objects.filter(type_cotisation=type_familial).exists()
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (périmètre): the deposit accepts any membership id, even one of another structure."
+    ))
+    def test_deposer_l_adhesion_d_une_autre_structure_interdit(self, directeur_client, adhesion_voisine):
+        _deposer(directeur_client, _creer_depot(directeur_client), adhesion_voisine)
+        adhesion_voisine.refresh_from_db()
+        assert adhesion_voisine.depot_cotisation is None
