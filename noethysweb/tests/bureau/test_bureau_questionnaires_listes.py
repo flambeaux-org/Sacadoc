@@ -195,6 +195,7 @@ def _id(question, individu):
 
 
 @pytest.mark.django_db
+@pytest.mark.droits("questionnaires_individus_modif")
 class TestModificationGroupee:
     def test_page_affiche_un_champ_par_reponse(self, directeur_client, structure, activite, deux_familles):
         (famille_a, enfant_a), (famille_b, enfant_b) = deux_familles
