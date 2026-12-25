@@ -56,11 +56,11 @@ class View(CustomView, TemplateView):
                     # Recherche textuelle
                     if form.cleaned_data["type_recherche"] == "PHONETIQUE":
                         if jellyfish.soundex(valeur_recherche) == jellyfish.soundex(valeur_individu):
-                            score += 1 + jellyfish.jaro_distance(valeur_recherche.lower(), valeur_individu.lower())
+                            score += 1 + jellyfish.jaro_similarity(valeur_recherche.lower(), valeur_individu.lower())
 
                     # Recherche phonétique
                     if form.cleaned_data["type_recherche"] == "TEXTE":
-                        score += jellyfish.jaro_distance(valeur_recherche.lower(), valeur_individu.lower())
+                        score += jellyfish.jaro_similarity(valeur_recherche.lower(), valeur_individu.lower())
 
                     if score >= 0.75:
                         resultats[rattachement] = score

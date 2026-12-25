@@ -2,7 +2,7 @@
 # Le code est dans l'image ; les données (base, media), les fichiers statiques exposés au WAF,
 # les logs et settings_production.py sont montés par l'hôte (voir flbx-ansible).
 
-ARG PYTHON_IMAGE=python:3.10-slim-trixie
+ARG PYTHON_IMAGE=python:3.12-slim-trixie
 
 # --- Dépendances Python, compilées avec les outils de build ---
 FROM ${PYTHON_IMAGE} AS builder
