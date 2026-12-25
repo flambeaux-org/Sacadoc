@@ -300,10 +300,6 @@ def photo_voisine(album_voisin):
 
 @pytest.mark.django_db
 class TestPerimetre:
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG (directors are limited to their structures): the 'Structure associée' field of an album lists "
-        "every structure."
-    ))
     def test_seules_mes_structures_sont_proposees(self, directeur_client, structure):
         autre = StructureFactory()
         queryset = directeur_client.get(reverse("albums_ajouter")).context["form"].fields["structure"].queryset
