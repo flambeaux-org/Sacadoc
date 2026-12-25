@@ -23,7 +23,7 @@ from django.test import Client
 from django.urls import reverse
 from tests.bureau.conftest import AJAX, build_form_data
 from tests.unit.factories import ActiviteFactory, IndividuFactory, InscriptionFactory, StructureFactory, \
-    create_famille_complete
+    UtilisateurFactory, create_famille_complete
 
 
 
@@ -155,10 +155,14 @@ class TestParametrageDirecteur:
         response = _creer_type_piece(directeur_client, structure=structure, validite_type="DATE")
         assert "validite_date" in response.context["form"].errors
 
-    def test_piece_de_l_organisateur(self, directeur_client):
+    def test_piece_de_l_organisateur_reservee_au_superutilisateur(self, directeur_client, organisateur):
         """Without structure, the type is a standard offered to every structure's activities."""
-        type_piece = _creer_type_piece(directeur_client, nom="Fiche sanitaire", structure=None)
-        assert type_piece.structure is None
+        response = _creer_type_piece(directeur_client, nom="Fiche sanitaire", structure=None)
+        assert "structure" in response.context["form"].errors
+
+        client = Client()
+        client.force_login(UtilisateurFactory(username="superutilisateur"))
+        assert _creer_type_piece(client, nom="Fiche sanitaire", structure=None).structure is None
 
     def test_exiger_la_piece_sur_l_activite(self, directeur_client, structure, activite):
         type_piece = _creer_type_piece(directeur_client, structure=structure)
@@ -167,16 +171,12 @@ class TestParametrageDirecteur:
 
     def test_pieces_proposees_pour_l_activite(self, directeur_client, structure, activite):
         mienne = _creer_type_piece(directeur_client, nom="Mienne", structure=structure)
-        standard = _creer_type_piece(directeur_client, nom="Standard", structure=None)
+        standard = TypePiece.objects.create(nom="Standard", public="individu")
         voisine = TypePiece.objects.create(nom="Voisine", public="individu", structure=StructureFactory())
         url = reverse("activites_renseignements_modifier", kwargs={"idactivite": activite.pk})
         queryset = set(directeur_client.get(url).context["form"].fields["pieces"].queryset)
         assert {mienne, standard} <= queryset and voisine not in queryset
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG (directors are limited to their structures): the 'Structure' of a type of document lists every "
-        "structure, so a director can create document types for another structure."
-    ))
     def test_seules_mes_structures_pour_un_type_de_piece(self, directeur_client, structure):
         autre = StructureFactory()
         queryset = directeur_client.get(reverse("types_pieces_ajouter")).context["form"].fields["structure"].queryset
