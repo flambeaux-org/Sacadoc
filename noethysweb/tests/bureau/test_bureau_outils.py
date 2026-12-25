@@ -290,6 +290,7 @@ class TestHistorique:
         assert action.pk in _ids(_rows(directeur_client, "historique"))
 
 
+@pytest.mark.droits("utilisateurs_bloques_liste")
 @pytest.mark.django_db
 class TestUtilisateursBloques:
     def test_liste_et_deblocage(self, directeur_client):
@@ -736,6 +737,7 @@ class TestSauvegardeEtMaintenance:
         assert attendu in [str(m) for m in response.wsgi_request._messages]
 
 
+@pytest.mark.droits("utilisateurs_bloques_liste")
 @pytest.mark.django_db
 class TestAccesAuxOutils:
     @pytest.mark.parametrize("name", ["outils_toc", "notes_liste", "notes_ajouter", "taches_liste", "taches_ajouter", "contacts_liste", "contacts_ajouter",
