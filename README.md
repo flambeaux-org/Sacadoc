@@ -10,7 +10,6 @@ Dépendances gérées par [uv](https://docs.astral.sh/uv/) **0.13** (0.14 n'inst
 
 ```bash
 uv sync                # dépendances + outils de dev dans .venv
-uv sync --group mysql  # + mysqlclient (nécessite libmysqlclient-dev)
 uv add <paquet>        # ajoute une dépendance (met à jour pyproject.toml et uv.lock)
 ```
 
