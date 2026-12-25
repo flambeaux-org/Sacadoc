@@ -14,7 +14,7 @@ Business rules under test:
 import datetime
 
 import pytest
-from core.models import Article, Lecture, Sondage, Utilisateur
+from core.models import Activite, Article, Lecture, Sondage, Utilisateur
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
@@ -34,20 +34,24 @@ def _dt(delta_jours):
     return (MAINTENANT + datetime.timedelta(days=delta_jours)).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _creer_article(client, structure, titre="Fête de fin d'année", **overrides):
-    """Create an article through Paramétrage > Articles (the real staff form)."""
+def _soumettre_article(client, structure, titre="Fête de fin d'année", **overrides):
+    """Fill in Paramétrage > Articles (the real form), for the families enrolled in the structure by default."""
     form = client.get(reverse("articles_ajouter")).context["form"]
     data = {
         "titre": titre, "texte": "<p>Rendez-vous samedi</p>", "type_image": "aucune",
         "statut": "publie", "date_debut": _dt(-1), "date_fin": "", "couleur_fond": "",
-        "document_titre": "Document", "public": "toutes", "structure": structure.pk,
+        "document_titre": "Document", "public": "inscrits",
+        "activites": [a.pk for a in Activite.objects.filter(structure=structure)], "structure": structure.pk,
         "auteur": form.fields["auteur"].initial.pk, "periode": "", "texte_popup": "",
     }
     data.update(overrides)
     data = {k: v for k, v in data.items() if v is not None}
-    response = client.post(reverse("articles_ajouter"), data)
-    if response.status_code != 302:
-        return response
+    return client.post(reverse("articles_ajouter"), data)
+
+
+def _creer_article(client, structure, titre="Fête de fin d'année", **overrides):
+    response = _soumettre_article(client, structure, titre=titre, **overrides)
+    assert response.status_code == 302, response.context["form"].errors
     return Article.objects.get(titre=titre)
 
 
@@ -177,8 +181,10 @@ class TestPublication:
 
 @pytest.mark.django_db
 class TestPublic:
-    def test_toutes_les_familles(self, directeur_client, structure, famille_inscrite, famille_ailleurs):
-        _creer_article(directeur_client, structure, public="toutes")
+    def test_toutes_les_familles(self, directeur, directeur_client, structure, famille_inscrite, famille_ailleurs):
+        directeur.is_staff = True
+        directeur.save()
+        _creer_article(directeur_client, structure, public="toutes", activites=[])
         assert _articles_vus(famille_inscrite) == ["Fête de fin d'année"]
         assert _articles_vus(famille_ailleurs) == ["Fête de fin d'année"]
 
@@ -200,7 +206,7 @@ class TestPublic:
         assert _articles_vus(famille) == []
 
     def test_activite_obligatoire_pour_les_inscrits(self, directeur_client, structure):
-        response = _creer_article(directeur_client, structure, public="inscrits")
+        response = _soumettre_article(directeur_client, structure)
         assert response.status_code == 200
         assert "public" in response.context["form"].errors
         assert not Article.objects.exists()
@@ -216,7 +222,7 @@ class TestPublic:
         choix = [c for c, _l in client.get(reverse("articles_ajouter")).context["form"].fields["public"].choices]
         assert "toutes" not in choix and "inscrits" in choix
 
-        response = _creer_article(client, structure, public="toutes")
+        response = _soumettre_article(client, structure, public="toutes")
         assert response.status_code == 200
         assert "public" in response.context["form"].errors
 
@@ -237,10 +243,12 @@ class TestContenusJoints:
         assert _accueil(famille_inscrite).context["articles_popups"] == []
         assert Lecture.objects.filter(famille=famille_inscrite, article=article).count() == 1
 
-    def test_popup_par_famille(self, directeur_client, structure, famille_inscrite, famille_ailleurs):
+    def test_popup_par_famille(self, directeur_client, structure, activite, famille_inscrite):
+        _u, autre, ratt = create_famille_complete(username="autre_inscrite")
+        InscriptionFactory(famille=autre, individu=ratt[1].individu, activite=activite)
         article = _creer_article(directeur_client, structure, texte_popup="Info")
         _accueil(famille_inscrite)
-        assert _accueil(famille_ailleurs).context["articles_popups"] == [article]
+        assert _accueil(autre).context["articles_popups"] == [article]
 
     def test_formulaire_joint(self, directeur_client, structure, famille_inscrite):
         sondage = Sondage.objects.create(titre="Inscriptions au repas", structure=structure)
@@ -282,18 +290,18 @@ def _liste(client):
 
 @pytest.mark.django_db
 class TestGestionDirecteur:
-    def test_liste_des_articles(self, directeur_client, structure):
+    def test_liste_des_articles(self, directeur_client, structure, activite):
         article = _creer_article(directeur_client, structure)
         assert directeur_client.get(reverse("articles_liste")).status_code == 200
         assert _liste(directeur_client) == {article}
 
-    def test_articles_d_une_autre_structure_non_listes(self, directeur_client, structure):
+    def test_articles_d_une_autre_structure_non_listes(self, directeur_client, structure, activite):
         mien = _creer_article(directeur_client, structure)
         Article.objects.create(titre="Ailleurs", texte="x", date_debut=MAINTENANT, public="toutes",
                                structure=StructureFactory())
         assert _liste(directeur_client) == {mien}
 
-    def test_un_animateur_ne_voit_que_ses_articles(self, organisateur, structure, directeur_client):
+    def test_un_animateur_ne_voit_que_ses_articles(self, structure, activite, directeur_client):
         client = _animateur(structure)
         sien = _creer_article(client, structure, titre="Article animateur", public="inscrits",
                               activites=[ActiviteFactory(structure=structure).pk])
@@ -322,8 +330,11 @@ class TestGestionDirecteur:
         "À CONFIRMER: a duplicate keeps the 'Publié' status and dates, so the copy appears on every "
         "family's home page immediately, next to the original, before the director has edited it."
     ))
-    def test_la_copie_n_est_pas_publiee_d_office(self, directeur_client, structure, famille_inscrite):
-        article = _creer_article(directeur_client, structure)
+    def test_la_copie_n_est_pas_publiee_d_office(self, directeur, directeur_client, structure, famille_inscrite):
+        # A staff article for every family: the copy of an "inscrits" article is hidden by the bug above
+        directeur.is_staff = True
+        directeur.save()
+        article = _creer_article(directeur_client, structure, public="toutes", activites=[])
         directeur_client.post(reverse("articles_dupliquer", args=[article.pk]))
         assert _articles_vus(famille_inscrite) == ["Fête de fin d'année"]
 
@@ -332,7 +343,7 @@ class TestGestionDirecteur:
         "image bank field and clean() handles 'banque_images': images of Paramétrage > Images d'articles "
         "can never be attached to an article."
     ))
-    def test_image_de_la_banque(self, directeur_client, structure, settings, tmp_path):
+    def test_image_de_la_banque(self, directeur_client, structure, activite, settings, tmp_path):
         from core.models import ImageArticle
 
         import io
@@ -344,25 +355,21 @@ class TestGestionDirecteur:
         Image.new("RGB", (40, 30), "orange").save(contenu, format="PNG")
         image = ImageArticle.objects.create(titre="Feu de camp", image=SimpleUploadedFile(
             "feu.png", contenu.getvalue(), content_type="image/png"))
-        article = _creer_article(directeur_client, structure, type_image="banque_images", image_article=image.pk)
-        assert isinstance(article, Article) and article.image_article == image
+        _soumettre_article(directeur_client, structure, type_image="banque_images", image_article=image.pk)
+        assert Article.objects.filter(image_article=image).exists()
 
-    def test_importer_une_image_sans_fichier_refuse(self, directeur_client, structure):
-        response = _creer_article(directeur_client, structure, type_image="importer")
+    def test_importer_une_image_sans_fichier_refuse(self, directeur_client, structure, activite):
+        response = _soumettre_article(directeur_client, structure, type_image="importer")
         assert response.status_code == 200
         assert "type_image" in response.context["form"].errors
 
-    def test_pages_reservees_au_staff(self, structure, famille_inscrite, directeur_client):
+    def test_pages_reservees_au_bureau(self, structure, famille_inscrite, directeur_client):
         article = _creer_article(directeur_client, structure)
         for url in (reverse("articles_liste"), reverse("articles_ajouter"),
                     reverse("articles_modifier", args=[article.pk])):
             assert Client().get(url).status_code == 302
             assert _portail(famille_inscrite).get(url).status_code == 403
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG (directors are limited to their structures): the 'Structure associée' field lists every "
-        "structure, so a director can publish an article in the name of another structure."
-    ))
     def test_seules_mes_structures_sont_proposees(self, directeur_client, structure):
         autre = StructureFactory()
         queryset = directeur_client.get(reverse("articles_ajouter")).context["form"].fields["structure"].queryset
@@ -419,12 +426,10 @@ def _widget_articles(user):
 @pytest.mark.django_db
 class TestWidgetAccueilDirecteur:
     def test_le_directeur_voit_ses_articles_publies(self, directeur_client, directeur, structure, activite):
-        _creer_article(directeur_client, structure, titre="Pour tous")
-        _creer_article(directeur_client, structure, titre="Pour les inscrits", public="inscrits",
-                       activites=[activite.pk])
+        _creer_article(directeur_client, structure, titre="Publié")
         _creer_article(directeur_client, structure, titre="Brouillon", statut="non_publie")
         _creer_article(directeur_client, structure, titre="Programmé", date_debut=_dt(+3))
-        assert set(_widget_articles(directeur)) == {"Pour tous", "Pour les inscrits"}
+        assert set(_widget_articles(directeur)) == {"Publié"}
 
     def test_articles_inscrits_d_une_autre_structure_masques(self, directeur):
         voisine = StructureFactory()

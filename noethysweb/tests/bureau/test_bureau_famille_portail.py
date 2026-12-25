@@ -10,6 +10,7 @@ from django.contrib.auth import authenticate
 from django.test import Client
 from django.urls import reverse
 from tests.bureau.conftest import AJAX, build_form_data
+from tests.unit.factories import UtilisateurFactory
 
 
 def assert_redirect(response):
@@ -61,8 +62,12 @@ class TestCompteInternet:
         response = directeur_client.get(reverse("famille_portail", args=[famille.pk]))
         assert response.status_code == 200
         assert response.context["form"].initial["internet_identifiant"] == famille.internet_identifiant
-        # A superuser director gets a direct "log in as this family" link
-        assert response.context["login_link"]
+        # The "log in as this family" link is reserved to superusers
+        assert "login_link" not in response.context
+
+    def test_lien_se_connecter_en_tant_que_famille_reserve_au_superutilisateur(self, client, compte):
+        client.force_login(UtilisateurFactory(username="superutilisateur"))
+        assert client.get(reverse("famille_portail", args=[compte[0].pk])).context["login_link"]
 
     def test_desactiver_le_compte_bloque_la_connexion(self, directeur_client, compte):
         famille, _t, _e = compte
