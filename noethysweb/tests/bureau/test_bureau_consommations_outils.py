@@ -12,6 +12,9 @@ from tests.bureau.consommations_helpers import (  # noqa: F401
 )
 from tests.bureau.test_bureau_consommations_listes import creer_conso
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits("consommations_traitement_lot", "liste_consommations", "gestionnaire_conso")
+
 
 def fr(date):
     return date.strftime("%d/%m/%Y")

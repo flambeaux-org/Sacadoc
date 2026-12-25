@@ -35,6 +35,13 @@ from reglements.utils import utils_ventilation
 from tests.bureau.conftest import AJAX, build_form_data
 from tests.unit.factories import ActiviteFactory, InscriptionFactory, StructureFactory, create_famille_complete
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits(
+    "depots_reglements_liste", "detail_prestations_depot", "detail_ventilations_depots", "detail_ventilations_reglements",
+    "liste_detaillee_reglements", "liste_recus", "liste_reglements_disponibles", "reglements_lot_factures",
+    "synthese_modes_reglements",
+)
+
 JOUR = datetime.date(2026, 3, 2)
 
 
