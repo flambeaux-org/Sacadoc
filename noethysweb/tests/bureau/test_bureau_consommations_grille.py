@@ -17,6 +17,9 @@ from tests.bureau.consommations_helpers import (  # noqa: F401
 )
 from tests.unit.factories import GroupeFactory
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits("gestionnaire_conso")
+
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Calcul des prestations (AJAX "facturer") : montants selon la configuration du tarif

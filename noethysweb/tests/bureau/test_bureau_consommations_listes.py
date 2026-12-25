@@ -12,6 +12,13 @@ from tests.bureau.consommations_helpers import (  # noqa: F401
     AJAX, JOUR, autre_grille, conso_dict, facturer, grille, make_activite_grille, payload,
 )
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits(
+    "gestionnaire_conso", "liste_consommations", "pointeuse_conso", "suivi_consommations",
+    "liste_attente", "liste_absences", "liste_repas", "liste_durees",
+    "synthese_consommations", "evolution_reservations", "etat_nomin",
+)
+
 AUCUNE_SUPPRESSION = {"consommations": [], "prestations": [], "memos": []}
 
 

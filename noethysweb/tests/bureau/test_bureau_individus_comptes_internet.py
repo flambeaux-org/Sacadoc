@@ -9,6 +9,10 @@ from tests.bureau.conftest import AJAX
 from tests.unit.factories import FamilleFactory
 
 
+# Droit absent des groupes de directeurs : la page ne s'ouvre en production que pour les comptes qui le reçoivent à part
+pytestmark = pytest.mark.droits("liste_comptes_internet")
+
+
 def action(client, nom, coches):
     return client.post(reverse(nom), {"coches": json.dumps(coches)}, **AJAX)
 

@@ -9,6 +9,9 @@ from tests.bureau.consommations_helpers import (  # noqa: F401
     AJAX, COLONNES_LISTE_CONSO, JOUR, autre_grille, conso_dict, datatable, enregistrer, grille,
 )
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits("gestionnaire_conso", "liste_consommations")
+
 AUCUNE_SUPPRESSION = {"consommations": [], "prestations": [], "memos": []}
 
 
@@ -76,3 +79,24 @@ class TestGrille:
         assert r.status_code == 200
         assert r.context["data"]["selection_activite"] != autre_grille["activite"]
         assert str(autre_grille["conso"].pk) not in [str(o["pk"]) for o in json.loads(r.context["data"]["liste_conso_json"])]
+
+
+@pytest.mark.django_db
+class TestRecherche:
+    """Listes de choix de la grille, alimentées en AJAX."""
+
+    @pytest.mark.parametrize("name, cle", [
+        pytest.param("ajax_get_individus", "enfant", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+            "BUG (données personnelles): consommations/views/grille.py Get_individus renvoie les individus de toutes les structures"))),
+        pytest.param("ajax_get_familles", "famille", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+            "BUG (données personnelles): consommations/views/grille_forfaits.py Get_familles renvoie les familles de toutes les structures"))),
+    ])
+    def test_seules_les_fiches_de_ses_structures_sont_proposees(self, directeur_client, grille, autre_grille, name, cle):
+        ids = {resultat["id"] for resultat in directeur_client.get(reverse(name), {"term": ""}, **AJAX).json()["results"]}
+        assert grille[cle].pk in ids
+        assert autre_grille[cle].pk not in ids
+
+    def test_seules_les_activites_de_ses_structures_sont_proposees(self, directeur_client, grille, autre_grille):
+        html = directeur_client.get(reverse("ajax_get_activites"), **AJAX).content.decode()
+        assert grille["activite"].nom in html
+        assert autre_grille["activite"].nom not in html
