@@ -136,6 +136,8 @@ class TestListesDiffusion:
         assert list(Individu.objects.filter(listes_diffusion=liste).values_list("pk", flat=True)) == [c.pk]
 
 
+# Droit absent des groupes de directeurs
+@pytest.mark.droits("effacer_familles")
 @pytest.mark.django_db
 class TestEffacerFamilles:
     URL = "ajax_effacer_familles"
@@ -182,6 +184,8 @@ def png_bytes(taille=(200, 200)):
     return buf.getvalue()
 
 
+# Droit absent des groupes de directeurs
+@pytest.mark.droits("importation_photos")
 @pytest.mark.django_db
 class TestImportationPhotos:
     @pytest.fixture(autouse=True)
