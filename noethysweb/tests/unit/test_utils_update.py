@@ -5,9 +5,11 @@ from unittest import mock
 import pytest
 import requests
 from django.core.cache import cache
+from django.urls import reverse
 
 from noethysweb import version
 from outils.utils import utils_update
+from tests.unit.factories import UtilisateurFactory
 
 
 def _release(tag, body="- modif", draft=False, prerelease=False):
@@ -107,6 +109,27 @@ class TestRechercheUpdate:
             utils_update.search_update()
             utils_update.get_changelog()
         assert get.call_count == 1
+
+
+@pytest.mark.django_db
+class TestBoutonActualiser:
+    def test_affiche_la_nouvelle_version(self, client, control_dir, github):
+        client.force_login(UtilisateurFactory())
+        with mock.patch.object(version, "VERSION", "1.3.5.7.8"):
+            github([_release("1.3.5.7.8")])
+            assert 'name="actualiser"' in client.get(reverse("update")).content.decode()
+            github([_release("2027.01.15")])
+            assert client.get(reverse("update")).context["version_disponible"] is None
+            response = client.post(reverse("update"), {"actualiser": "1"}, follow=True)
+        assert response.context["version_disponible"] == "2027.01.15"
+        # Actualiser ne doit pas lancer la mise à jour
+        assert not (control_dir / utils_update.REQUEST_FILE).exists()
+
+    def test_github_injoignable(self, client):
+        client.force_login(UtilisateurFactory())
+        with mock.patch.object(utils_update.requests, "get", side_effect=requests.exceptions.ConnectionError):
+            response = client.post(reverse("update"), {"actualiser": "1"}, follow=True)
+        assert [m.level_tag for m in response.context["messages"]] == ["error"]
 
 
 class TestChangelog:

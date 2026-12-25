@@ -31,6 +31,31 @@ admin.site.unregister(Group)
 admin.site.register(Group, MyGroupAdmin)
 
 
+# --------------------------- Permissions (consultation uniquement) ----------------------------
+
+class PermissionAdmin(admin.ModelAdmin):
+    list_display = ("id", "name", "codename")
+    list_display_links = None
+    search_fields = ("name", "codename")
+    ordering = ("name",)
+
+    def get_queryset(self, request):
+        """ Même sélection que dans les formulaires des groupes et utilisateurs """
+        return super().get_queryset(request).exclude(name__startswith="Can")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+admin.site.register(Permission, PermissionAdmin)
+
+
 # --------------------------- Modification du formulaire (permissions)  ----------------------------
 
 class UserEditForm(UserChangeForm):

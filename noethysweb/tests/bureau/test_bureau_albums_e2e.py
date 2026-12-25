@@ -20,7 +20,7 @@ from django.test import Client
 from django.urls import reverse
 from PIL import Image
 from tests.bureau.conftest import AJAX
-from tests.unit.factories import StructureFactory
+from tests.unit.factories import ActiviteFactory, StructureFactory
 
 
 @pytest.fixture(autouse=True)
@@ -258,6 +258,24 @@ class TestAlbumPortail:
         response = Client().get(url)
         assert response.status_code == 302 and "connexion" in response["Location"]
 
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (privacy): the portal opens any album from its code, without checking that the family can see an "
+        "article it is attached to: a forwarded link shows the photos of another structure's children."
+    ))
+    def test_album_d_une_autre_structure_interdit(self, famille_bureau):
+        famille, _t, _e = famille_bureau
+        voisine = StructureFactory()
+        album = Album.objects.create(titre="Album voisin", structure=voisine)
+        article = _publier(album, voisine)
+        article.public = "inscrits"
+        article.save()
+        article.activites.add(ActiviteFactory(structure=voisine))
+        client = _portail(famille)
+        url = reverse("portail_album", kwargs={"code": album.code})
+        if url in client.get(reverse("portail_accueil")).content.decode():
+            pytest.fail("the article itself must be hidden from this family")
+        assert client.get(url).status_code in (403, 404)
+
     @pytest.mark.xfail(strict=True, raises=Album.DoesNotExist, reason=(
         "BUG: an unknown album code raises Album.DoesNotExist (500) instead of a 404 page."
     ))
@@ -273,6 +291,11 @@ class TestAlbumPortail:
 @pytest.fixture
 def album_voisin(db):
     return Album.objects.create(titre="Album voisin", structure=StructureFactory())
+
+
+@pytest.fixture
+def photo_voisine(album_voisin):
+    return Photo.objects.create(album=album_voisin, titre="Photo voisine", fichier=_jpeg())
 
 
 @pytest.mark.django_db
@@ -301,3 +324,44 @@ class TestPerimetre:
     def test_importer_dans_l_album_d_une_autre_structure_interdit(self, directeur_client, album_voisin):
         _importer(directeur_client, album_voisin, _jpeg())
         assert not Photo.objects.filter(album=album_voisin).exists()
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): another structure's album can be edited by its URL."
+    ))
+    def test_modifier_l_album_d_une_autre_structure_interdit(self, directeur_client, structure, album_voisin):
+        directeur_client.post(reverse("albums_modifier", args=[album_voisin.pk]),
+                              {"titre": "Détourné", "description": "", "structure": structure.pk})
+        album_voisin.refresh_from_db()
+        assert album_voisin.titre == "Album voisin"
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): another structure's empty album can be deleted by its URL."
+    ))
+    def test_supprimer_l_album_d_une_autre_structure_interdit(self, directeur_client, album_voisin):
+        directeur_client.post(reverse("albums_supprimer", args=[album_voisin.pk]))
+        assert Album.objects.filter(pk=album_voisin.pk).exists()
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): a photo of another structure's album can be edited "
+        "by its URL."
+    ))
+    def test_modifier_une_photo_d_une_autre_structure_interdit(self, directeur_client, photo_voisine):
+        directeur_client.post(
+            reverse("albums_modifier_photo", kwargs={"idalbum": photo_voisine.album_id, "pk": photo_voisine.pk}),
+            {"titre": "Détournée", "date_creation": "2026-07-15 21:00:00"})
+        photo_voisine.refresh_from_db()
+        assert photo_voisine.titre == "Photo voisine"
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): photos of another structure's album can be deleted "
+        "by their URL, one by one or several at once."
+    ))
+    @pytest.mark.parametrize("url_name, parametre", [
+        ("albums_supprimer_photo", "pk"),
+        ("albums_supprimer_plusieurs_photos", "listepk"),
+    ])
+    def test_supprimer_une_photo_d_une_autre_structure_interdit(self, directeur_client, photo_voisine,
+                                                                url_name, parametre):
+        directeur_client.post(reverse(url_name, kwargs={"idalbum": photo_voisine.album_id,
+                                                        parametre: photo_voisine.pk}))
+        assert Photo.objects.filter(pk=photo_voisine.pk).exists()
