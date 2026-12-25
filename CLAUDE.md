@@ -49,6 +49,14 @@ CI also runs `python manage.py makemigrations --check --dry-run` and applies all
 
 Ruff is available but not enforced, and most existing files don't pass. Don't reformat files or fix unrelated lint in a feature or bug-fix PR.
 
+### Every feature needs a test
+
+When you create or modify a feature, make sure a test covers the new behaviour, in the same PR:
+
+- Look for an existing test first. If one covers the feature, update it when the behaviour changes; otherwise write one.
+- Put it in the matching directory under `noethysweb/tests/`, and reuse the existing factories and fixtures.
+- Run it and check that it passes before finishing.
+
 ## Architecture
 
 | URL prefix (setting) | Interface | Who |
