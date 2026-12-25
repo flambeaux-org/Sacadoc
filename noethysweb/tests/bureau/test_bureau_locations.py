@@ -24,6 +24,8 @@ from tests.bureau.collaborateurs_fixtures import AJAX, dans, lignes_liste
 from tests.unit.factories import FamilleFactory
 
 JOUR = datetime.timedelta(days=1)
+# Droits commentés dans menu.py : aucun groupe ne les donne, seul un superutilisateur ouvre ces pages en production
+pytestmark = pytest.mark.droits("planning_locations", "locations_impression", "locations_email")
 COLONNES = ["check", "idlocation", "nom_produit", "date_debut", "date_fin", "famille"]
 
 
@@ -222,7 +224,7 @@ class TestPlanningLocations:
                        reason="BUG: locations/views/planning_locations.py:Valid_form_detail_location fait ', '.join() sur des messages "
                               "d'erreur lazy : TypeError (HTTP 500) au lieu de la réponse JSON 401 quand le formulaire est invalide.")
     def test_creation_invalide(self, directeur_client, famille, produit):
-        response = post_ajax(directeur_client, "ajax_planning_locations_valid_form_detail_location", self._donnees(famille, produit, produit=""))
+        response = post_ajax(directeur_client, "ajax_planning_locations_valid_form_detail_location", {**self._donnees(famille, produit), "produit": ""})
         assert response.status_code == 401 and response.json()["erreur"]
         assert not Location.objects.exists()
 

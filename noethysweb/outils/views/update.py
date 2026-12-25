@@ -27,6 +27,10 @@ class View(CustomView, TemplateView):
         return context
 
     def post(self, request):
-        succes, message = utils_update.Update(utilisateur=request.user)
+        if "actualiser" in request.POST:
+            succes = utils_update.refresh_releases()
+            message = "La liste des versions a été actualisée." if succes else "La liste des versions n'a pas pu être récupérée sur GitHub."
+        else:
+            succes, message = utils_update.Update(utilisateur=request.user)
         messages.add_message(self.request, messages.SUCCESS if succes else messages.ERROR, message)
         return HttpResponseRedirect(reverse_lazy("update"))
