@@ -282,6 +282,7 @@ class TestConsultationFacture:
         assert facture.total == Decimal("0")
         assert not Prestation.objects.filter(facture=facture).exists()
 
+    @pytest.mark.droits("famille_factures_liste")
     def test_ajouter_une_prestation_recalcule_le_total(self, directeur_client, famille_bureau, activite, facture):
         famille, _t, enfant = famille_bureau
         oubliee = _prestation(famille, activite, Decimal("5"), individu=enfant, date=datetime.date(2026, 4, 1))
@@ -292,6 +293,7 @@ class TestConsultationFacture:
         assert oubliee.facture == facture
         assert (facture.total, facture.solde_actuel) == (Decimal("25.00"), Decimal("25.00"))
 
+    @pytest.mark.droits("famille_factures_liste")
     def test_seules_les_prestations_libres_de_la_famille_sont_proposees(self, directeur_client, famille_bureau,
                                                                         activite, facture):
         famille, _t, enfant = famille_bureau
@@ -301,6 +303,7 @@ class TestConsultationFacture:
         page = directeur_client.get(reverse("famille_factures_selection", args=[famille.pk, facture.pk]))
         assert list(page.context["view"].get_queryset()) == [oubliee]
 
+    @pytest.mark.droits("famille_factures_liste")
     @pytest.mark.xfail(strict=True, reason=(
         "BUG: the selection page only lists the family's unbilled prestations, but its POST accepts any id: a "
         "prestation of another family (or of another invoice) is moved into this invoice."
