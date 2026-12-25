@@ -12,13 +12,28 @@ Product rules (confirmed):
 import datetime
 
 import pytest
-from core.models import Mail, PortailMessage, Utilisateur
-from django.test import Client
+from core.models import (
+    CompteBancaire,
+    Facture,
+    Mail,
+    ModeleImpression,
+    ModeReglement,
+    Payeur,
+    PortailMessage,
+    Prestation,
+    Reglement,
+    Utilisateur,
+    Ventilation,
+)
+from core.views.recherche import View
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from tests.unit.factories import (
     ActiviteFactory,
+    IndividuFactory,
     InscriptionFactory,
     PortailMessageFactory,
+    RattachementFactory,
     StructureFactory,
     UtilisateurFactory,
     create_famille_complete,
@@ -127,10 +142,6 @@ class TestPerimetreMessagerie:
         response = directeur_client.get(_url_discussion(famille, autre_structure))
         assert response.status_code in (403, 404) or prive not in response.context["liste_messages_discussion"]
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-        "BUG: the 'structure' of a staff message comes from a hidden POST field and is not checked "
-        "against the director's structures."
-    ))
     def test_poster_au_nom_d_une_autre_structure_interdit(self, directeur_client, famille_bureau, autre_structure):
         famille, _t, _e = famille_bureau
         _poster(directeur_client, famille, autre_structure, texte="Usurpation")
@@ -193,3 +204,118 @@ class TestPerimetreFiches:
         _user, autre, ratt = create_famille_complete(username="tierce")
         response = directeur_client.get(reverse("individu_resume", args=[famille.pk, ratt[1].individu.pk]))
         assert response.status_code in (403, 404)
+
+
+@pytest.fixture
+def famille_partagee(famille_bureau, autre_structure):
+    """`famille_bureau`, whose second child is enrolled in another structure, with one record of each structure."""
+    famille, titulaire, enfant = famille_bureau
+    cadet = RattachementFactory(famille=famille, individu=IndividuFactory(nom="Enfant", prenom="Cadet"),
+                                categorie=2).individu
+    activite_voisine = ActiviteFactory(structure=autre_structure, nom="Camp voisin")
+    dossiers = {}
+    for nom, individu, activite in (("ici", enfant, enfant.inscription_set.get().activite),
+                                    ("ailleurs", cadet, activite_voisine)):
+        if nom == "ailleurs":
+            InscriptionFactory(famille=famille, individu=cadet, activite=activite,
+                               date_debut=datetime.date(2020, 1, 1))
+        facture = Facture.objects.create(famille=famille, numero=activite.pk, date_edition=datetime.date.today(),
+                                         date_debut=datetime.date.today(), date_fin=datetime.date.today(), total=50,
+                                         solde=50, activites=str(activite.pk))
+        prestation = Prestation.objects.create(
+            famille=famille, individu=individu, activite=activite, date=datetime.date.today(), label=nom,
+            categorie="consommation", montant_initial=50, montant=50, facture=facture)
+        reglement = Reglement.objects.create(
+            famille=famille, date=datetime.date.today(), montant=50,
+            payeur=Payeur.objects.create(famille=famille, nom=nom), mode=ModeReglement.objects.create(label=nom),
+            compte=CompteBancaire.objects.create(nom=nom, structure=activite.structure),
+            modelimp=ModeleImpression.objects.create(categorie="reglement", nom=nom, options="{}"))
+        Ventilation.objects.create(famille=famille, reglement=reglement, prestation=prestation, montant=50)
+        dossiers[nom] = {"individu": individu, "prestation": prestation, "facture": facture, "reglement": reglement}
+    return famille, dossiers
+
+
+@pytest.mark.django_db
+class TestFamillePartagee:
+    """Rule: a family enrolled in several structures has a shared record (members, medical information), but a
+    director only sees the enrolments, prestations, invoices, payments and messages of his structures."""
+
+    @pytest.mark.parametrize("name", ["individu_resume", "individu_identite", "individu_medical_liste"])
+    def test_fiche_du_frere_inscrit_ailleurs_accessible(self, directeur_client, famille_partagee, name):
+        famille, dossiers = famille_partagee
+        url = reverse(name, args=[famille.pk, dossiers["ailleurs"]["individu"].pk])
+        assert directeur_client.get(url).status_code == 200
+
+    def test_solde_limite_a_mes_structures(self, directeur_client, famille_partagee):
+        famille, dossiers = famille_partagee
+        response = directeur_client.get(reverse("famille_resume", args=[famille.pk]))
+        assert response.context["liste_prestations_solde"] == [dossiers["ici"]["prestation"]]
+
+    @pytest.mark.parametrize("objet", ["prestation", "facture", "reglement"])
+    def test_mes_donnees_listees(self, directeur_client, famille_partagee, objet):
+        famille, dossiers = famille_partagee
+        page = directeur_client.get(reverse("famille_%ss_liste" % objet, args=[famille.pk]))
+        assert dossiers["ici"][objet] in page.context["view"].get_queryset()
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "À CONFIRMER: the lists of the family file show the prestations (without their buttons), invoices and "
+        "payments of every structure."
+    ))
+    @pytest.mark.parametrize("objet", ["prestation", "facture", "reglement"])
+    def test_donnees_d_une_autre_structure_masquees(self, directeur_client, famille_partagee, objet):
+        famille, dossiers = famille_partagee
+        page = directeur_client.get(reverse("famille_%ss_liste" % objet, args=[famille.pk]))
+        assert dossiers["ailleurs"][objet] not in page.context["view"].get_queryset()
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): the buttons are hidden for another structure's "
+        "prestation, but the edit pages of prestations, invoices and payments open by their URL."
+    ))
+    @pytest.mark.parametrize("objet", ["prestation", "facture", "reglement"])
+    def test_modifier_les_donnees_d_une_autre_structure_interdit(self, directeur_client, famille_partagee, objet):
+        famille, dossiers = famille_partagee
+        Payeur.objects.create(pk=3, famille=famille, nom="Payeur")  # id hard-coded in the payment form
+        url = reverse("famille_%ss_modifier" % objet, args=[famille.pk, dossiers["ailleurs"][objet].pk])
+        assert directeur_client.get(url).status_code in (403, 404)
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "À CONFIRMER: the summary of the family lists the current enrolments of every structure."
+    ))
+    def test_inscriptions_du_resume_limitees_a_mes_structures(self, directeur_client, famille_partagee):
+        famille, dossiers = famille_partagee
+        response = directeur_client.get(reverse("famille_resume", args=[famille.pk]))
+        assert set(response.context["inscriptions_actuelles"]) == {dossiers["ici"]["individu"].pk}
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "À CONFIRMER: the Inscriptions tab of a child lists the enrolments of every structure (without buttons)."
+    ))
+    def test_inscriptions_du_frere_masquees(self, directeur_client, famille_partagee):
+        famille, dossiers = famille_partagee
+        url = reverse("individu_inscriptions_liste", args=[famille.pk, dossiers["ailleurs"]["individu"].pk])
+        assert not directeur_client.get(url).context["view"].get_queryset().exists()
+
+
+@pytest.mark.django_db
+class TestRechercheGlobale:
+    def _rechercher(self, user, texte):
+        """Results of the header search (the page itself redirects when there is a single result)."""
+        vue = View()
+        vue.setup(RequestFactory().get("/", {"champ_recherche": texte}))
+        vue.request.user = user
+        return vue.Get_resultats()
+
+    def test_ma_famille(self, directeur, famille_bureau):
+        famille, _t, enfant = famille_bureau
+        assert enfant.pk in {r.individu_id for r in self._rechercher(directeur, enfant.nom)["rattachements"]}
+
+    def test_famille_d_une_autre_structure_introuvable(self, directeur, famille_autre_structure):
+        _f, enfant = famille_autre_structure
+        assert not self._rechercher(directeur, enfant.nom)["rattachements"]
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): the search filters the individuals but not the payers "
+        "nor the collaborateurs, so another structure's family is found by the name of its payer."
+    ))
+    def test_payeur_d_une_autre_structure_introuvable(self, directeur, famille_autre_structure):
+        Payeur.objects.create(famille=famille_autre_structure[0], nom="Confidentiel")
+        assert not self._rechercher(directeur, "Confidentiel")["payeurs"]

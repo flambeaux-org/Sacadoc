@@ -17,6 +17,9 @@ from outils.utils import utils_sms
 from tests.bureau.conftest import AJAX
 from tests.unit.factories import ActiviteFactory, FamilleFactory, InscriptionFactory, StructureFactory, UtilisateurFactory
 
+# Droits absents des groupes de directeurs : ces pages ne s'ouvrent en production que pour un superutilisateur
+pytestmark = pytest.mark.droits("editeur_sms")
+
 
 class FauxRequests:
     """Records the calls of utils_sms to the gateway and answers with a canned response."""

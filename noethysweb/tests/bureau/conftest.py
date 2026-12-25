@@ -14,8 +14,13 @@ import datetime
 # fixture, the fixture removes them on teardown and every later test rendering a Select2 widget crashes.
 import django_select2.conf  # noqa: F401
 import pytest
+from core.models import Utilisateur
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.db.models.fields.files import FieldFile
+from django.test import Client
+from tests.bureau.groupes import COMPTA, DIRECTEURS
 from tests.unit.factories import (
     ActiviteFactory,
     InscriptionFactory,
@@ -94,11 +99,32 @@ def activite(db, structure):
     return ActiviteFactory(structure=structure, nom="Centre de loisirs")
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "droits(*codes): permissions given to `directeur` on top of its groups, "
+                                       "for pages the directors of production cannot open")
+
+
+def get_permissions(codes):
+    # The test DB is built with --nomigrations: the permission rows do not exist
+    content_type = ContentType.objects.get_for_model(Utilisateur)
+    return [Permission.objects.get_or_create(codename=code, content_type=content_type, defaults={"name": code})[0]
+            for code in codes]
+
+
+def ajouter_au_groupe(user, nom, codes):
+    groupe, _ = Group.objects.get_or_create(name=nom)
+    groupe.permissions.set(get_permissions(codes))
+    user.groups.add(groupe)
+
+
 @pytest.fixture
-def directeur(db, organisateur, structure):
-    """A staff superuser (all permissions) attached to `structure`."""
-    user = UtilisateurFactory(username="directeur")
+def directeur(db, request, organisateur, structure):
+    """A director as in production: not staff, in the DIRECTEURS group, attached to `structure` only."""
+    user = UtilisateurFactory(username="directeur", is_staff=False, is_superuser=False)
     user.structures.add(structure)
+    ajouter_au_groupe(user, "DIRECTEURS", DIRECTEURS)
+    for marker in request.node.iter_markers("droits"):
+        user.user_permissions.add(*get_permissions(marker.args))
     return user
 
 
@@ -106,6 +132,22 @@ def directeur(db, organisateur, structure):
 def directeur_client(client, directeur):
     client.force_login(directeur)
     return client
+
+
+@pytest.fixture
+def superutilisateur_client(db, organisateur, structure):
+    """For the tests checking that a page works whatever the permissions; use `directeur_client` otherwise."""
+    user = UtilisateurFactory(username="superutilisateur")
+    user.structures.add(structure)
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+@pytest.fixture
+def compta(directeur):
+    """Also gives `directeur` the "+ COMPTA" group."""
+    ajouter_au_groupe(directeur, "+ COMPTA", COMPTA)
 
 
 @pytest.fixture
