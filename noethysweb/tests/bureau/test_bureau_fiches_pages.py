@@ -13,24 +13,37 @@ import pytest
 from core.models import (
     Assurance,
     Assureur,
+    CompteBancaire,
     ContactUrgence,
+    Cotisation,
     Ecole,
+    Facture,
     Individu,
     Medecin,
+    ModeleDocument,
+    ModeleImpression,
+    ModeReglement,
     Note,
     Payeur,
     Prestation,
     Quotient,
     Rattachement,
+    Reglement,
     Scolarite,
+    TypeCotisation,
+    TypeDeduction,
     TypeQuotient,
     TypeVaccin,
+    UniteCotisation,
     Vaccin,
 )
 from django.urls import reverse
 from fiche_famille import urls as famille_urls
+from fiche_famille.utils.utils_famille import LISTE_ONGLETS as ONGLETS_FAMILLE
 from fiche_individu import urls as individu_urls
+from fiche_individu.utils.utils_individu import LISTE_ONGLETS as ONGLETS_INDIVIDU
 from tests.bureau.conftest import AJAX, build_form_data
+from tests.bureau.groupes import DIRECTEURS
 from tests.unit.factories import (
     ActiviteFactory,
     IndividuFactory,
@@ -184,12 +197,41 @@ class TestAccesRefuse:
         "an unreachable branch, so any staff account can open them without the permission."
     ))
     def test_staff_sans_permission_refuse_sur_liste(self, client, organisateur):
-        from tests.unit.factories import UtilisateurFactory
-
-        user = UtilisateurFactory(username="sans_droits", is_superuser=False)
+        user = UtilisateurFactory(username="sans_droits", is_staff=False, is_superuser=False)
         client.force_login(user)
         assert client.get(reverse("famille_liste")).status_code == 403
         assert client.get(reverse("individu_liste")).status_code == 403
+
+
+# Tabs hidden from the directors: (url, takes an idindividu)
+ONGLETS_SANS_DROIT = [
+    (onglet["url"], avec_individu)
+    for prefixe, onglets, avec_individu in (("famille", ONGLETS_FAMILLE, False), ("individu", ONGLETS_INDIVIDU, True))
+    for onglet in onglets if "%s_%s" % (prefixe, onglet["code"]) not in DIRECTEURS
+]
+
+
+@pytest.mark.django_db
+class TestOnglets:
+    @pytest.mark.parametrize("name", ["famille_resume", pytest.param("individu_resume", marks=pytest.mark.xfail(
+        strict=True, raises=AssertionError, reason=(
+            "À CONFIRMER: individu.Onglet lists every tab without checking its permission, unlike the fiche famille: "
+            "Allergies and Traitements are shown to the directors."
+        )))])
+    def test_onglets_sans_droit_masques(self, directeur_client, famille_bureau, name):
+        famille, _t, enfant = famille_bureau
+        response = directeur_client.get(_url(name, famille, enfant if name == "individu_resume" else None))
+        proposes = {onglet["url"] for onglet in response.context["liste_onglets"]}
+        assert name in proposes and not proposes & {url for url, _i in ONGLETS_SANS_DROIT}
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG: the tabs without permission are only hidden: every tab has menu_code='individus_toc', which "
+        "CustomView does not check, so the page opens by its URL."
+    ))
+    @pytest.mark.parametrize("name, avec_individu", ONGLETS_SANS_DROIT)
+    def test_onglet_sans_droit_inaccessible_par_url(self, directeur_client, famille_bureau, name, avec_individu):
+        famille, _t, enfant = famille_bureau
+        assert directeur_client.get(_url(name, famille, enfant if avec_individu else None)).status_code == 403
 
 
 @pytest.mark.django_db
@@ -244,30 +286,6 @@ def _tenter_modification(client, url, **valeurs):
 
 
 @pytest.fixture
-def directeur_simple(db, organisateur, structure):
-    """A director holding every menu permission but not superuser, attached to `structure` only."""
-    from core.models import Utilisateur
-    from django.contrib.auth.models import Permission
-    from django.contrib.contenttypes.models import ContentType
-
-    user = UtilisateurFactory(username="directeur_simple", is_superuser=False)
-    user.structures.add(structure)
-    # The test DB is built with --nomigrations: the permission rows may not exist yet
-    content_type = ContentType.objects.get_for_model(Utilisateur)
-    Permission.objects.bulk_create(
-        [Permission(codename=code, name=nom[:255], content_type=content_type)
-         for code, nom in Utilisateur._meta.permissions], ignore_conflicts=True)
-    user.user_permissions.set(Permission.objects.filter(content_type=content_type))
-    return user
-
-
-@pytest.fixture
-def directeur_simple_client(client, directeur_simple):
-    client.force_login(directeur_simple)
-    return client
-
-
-@pytest.fixture
 def famille_voisine(db, organisateur):
     """(famille, enfant) enrolled only in another structure."""
     _user, famille, ratt = create_famille_complete(username="famille_voisine")
@@ -313,24 +331,24 @@ FICHES_SUPPRIMABLES = {
 @pytest.mark.django_db
 class TestPerimetre:
     @pytest.mark.parametrize("name, avec_individu", PAGES_PERIMETRE + [("individu_medical_telecharger_pdf", True)])
-    def test_fiche_de_ma_structure_accessible(self, directeur_simple_client, famille_bureau, name, avec_individu):
+    def test_fiche_de_ma_structure_accessible(self, directeur_client, famille_bureau, name, avec_individu):
         famille, _t, enfant = famille_bureau
-        response = _ouvrir_fiche(directeur_simple_client, name, avec_individu, famille, enfant)
+        response = _ouvrir_fiche(directeur_client, name, avec_individu, famille, enfant)
         assert response.status_code == 200
 
-    def test_liste_familles(self, directeur_simple, famille_bureau, famille_voisine):
+    def test_liste_familles(self, directeur, famille_bureau, famille_voisine):
         from fiche_famille.views.famille import Liste
 
-        assert list(_queryset_liste(Liste, directeur_simple)) == [famille_bureau[0]]
+        assert list(_queryset_liste(Liste, directeur)) == [famille_bureau[0]]
 
     @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (directors are limited to their structures): individu_liste is not filtered, it shows the "
         "individuals (with addresses and phone numbers) of every structure."
     ))
-    def test_liste_individus(self, directeur_simple, famille_bureau, famille_voisine):
+    def test_liste_individus(self, directeur, famille_bureau, famille_voisine):
         from fiche_individu.views.individu import Liste
 
-        familles = {rattachement.famille for rattachement in _queryset_liste(Liste, directeur_simple)}
+        familles = {rattachement.famille for rattachement in _queryset_liste(Liste, directeur)}
         assert familles == {famille_bureau[0]}
 
     @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
@@ -338,29 +356,29 @@ class TestPerimetre:
         "from the URL id alone, so another structure's family opens by its URL."
     ))
     @pytest.mark.parametrize("name, avec_individu", PAGES_PERIMETRE)
-    def test_fiche_d_une_autre_structure_interdite(self, directeur_simple_client, famille_voisine, name, avec_individu):
-        response = _ouvrir_fiche(directeur_simple_client, name, avec_individu, *famille_voisine)
+    def test_fiche_d_une_autre_structure_interdite(self, directeur_client, famille_voisine, name, avec_individu):
+        response = _ouvrir_fiche(directeur_client, name, avec_individu, *famille_voisine)
         assert response.status_code in (403, 404)
 
-    def test_pdf_medical_d_une_autre_structure_interdit(self, directeur_simple_client, famille_voisine):
+    def test_pdf_medical_d_une_autre_structure_interdit(self, directeur_client, famille_voisine):
         url = _url("individu_medical_telecharger_pdf", *famille_voisine)
-        assert directeur_simple_client.get(url).status_code == 403
+        assert directeur_client.get(url).status_code == 403
 
     @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (directors are limited to their structures): another structure's family can be edited by its URL."
     ))
-    def test_modifier_une_famille_d_une_autre_structure_interdit(self, directeur_simple_client, famille_voisine):
+    def test_modifier_une_famille_d_une_autre_structure_interdit(self, directeur_client, famille_voisine):
         famille, _e = famille_voisine
-        _tenter_modification(directeur_simple_client, _url("famille_divers_modifier", famille), memo="Détourné")
+        _tenter_modification(directeur_client, _url("famille_divers_modifier", famille), memo="Détourné")
         famille.refresh_from_db()
         assert famille.memo != "Détourné"
 
     @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (directors are limited to their structures): another structure's individual can be edited by its URL."
     ))
-    def test_modifier_un_individu_d_une_autre_structure_interdit(self, directeur_simple_client, famille_voisine):
+    def test_modifier_un_individu_d_une_autre_structure_interdit(self, directeur_client, famille_voisine):
         famille, enfant = famille_voisine
-        _tenter_modification(directeur_simple_client, _url("individu_identite_modifier", famille, enfant),
+        _tenter_modification(directeur_client, _url("individu_identite_modifier", famille, enfant),
                              prenom="Détourné")
         enfant.refresh_from_db()
         assert enfant.prenom != "Détourné"
@@ -370,11 +388,11 @@ class TestPerimetre:
         "can be edited by its id, even through the URL of one of the director's own families."
     ))
     @pytest.mark.parametrize("via_ma_famille", [False, True])
-    def test_modifier_une_information_medicale_interdit(self, directeur_simple_client, famille_bureau,
+    def test_modifier_une_information_medicale_interdit(self, directeur_client, famille_bureau,
                                                         famille_voisine, information_voisine, via_ma_famille):
         famille, enfant = (famille_bureau[0], famille_bureau[2]) if via_ma_famille else famille_voisine
         url = reverse("individu_informations_modifier", args=[famille.pk, enfant.pk, information_voisine.pk])
-        _tenter_modification(directeur_simple_client, url, intitule="Détourné")
+        _tenter_modification(directeur_client, url, intitule="Détourné")
         information_voisine.refresh_from_db()
         assert information_voisine.intitule == "Allergie"
 
@@ -383,10 +401,10 @@ class TestPerimetre:
         "can be deleted by its id, even through the URL of one of the director's own families."
     ))
     @pytest.mark.parametrize("via_ma_famille", [False, True])
-    def test_supprimer_une_information_medicale_interdit(self, directeur_simple_client, famille_bureau,
+    def test_supprimer_une_information_medicale_interdit(self, directeur_client, famille_bureau,
                                                          famille_voisine, information_voisine, via_ma_famille):
         famille, enfant = (famille_bureau[0], famille_bureau[2]) if via_ma_famille else famille_voisine
-        directeur_simple_client.post(
+        directeur_client.post(
             reverse("individu_informations_supprimer", args=[famille.pk, enfant.pk, information_voisine.pk]))
         assert type(information_voisine).objects.filter(pk=information_voisine.pk).exists()
 
@@ -396,12 +414,12 @@ class TestPerimetre:
     ))
     @pytest.mark.parametrize("via_ma_famille", [False, True])
     @pytest.mark.parametrize("name", FICHES_SUPPRIMABLES)
-    def test_supprimer_une_donnee_d_une_autre_structure_interdit(self, directeur_simple_client, famille_bureau,
+    def test_supprimer_une_donnee_d_une_autre_structure_interdit(self, directeur_client, famille_bureau,
                                                                  famille_voisine, name, via_ma_famille):
         objet = FICHES_SUPPRIMABLES[name](*famille_voisine)
         famille, enfant = (famille_bureau[0], famille_bureau[2]) if via_ma_famille else famille_voisine
         ids = [famille.pk, enfant.pk] if name.startswith("individu_") else [famille.pk]
-        directeur_simple_client.post(reverse(name, args=ids + [objet.pk]))
+        directeur_client.post(reverse(name, args=ids + [objet.pk]))
         assert type(objet).objects.filter(pk=objet.pk).exists()
 
     @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
@@ -409,22 +427,22 @@ class TestPerimetre:
         "or detached by URL."
     ))
     @pytest.mark.parametrize("name", ["individu_supprimer", "individu_detacher"])
-    def test_retirer_un_membre_d_une_autre_structure_interdit(self, directeur_simple_client, famille_voisine, name):
+    def test_retirer_un_membre_d_une_autre_structure_interdit(self, directeur_client, famille_voisine, name):
         famille, _e = famille_voisine
         # Not enrolled anywhere: an enrolment alone would already block the deletion
         frere = RattachementFactory(individu=IndividuFactory(nom="Enfant", prenom="Second"), famille=famille,
                                     categorie=2)
-        directeur_simple_client.post(reverse(name, args=[famille.pk, frere.individu_id]))
+        directeur_client.post(reverse(name, args=[famille.pk, frere.individu_id]))
         assert Rattachement.objects.filter(pk=frere.pk).exists()
 
     @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "BUG (directors are limited to their structures): the portal login of another structure's family can be "
         "changed by URL, which gives access to its portal account."
     ))
-    def test_modifier_le_compte_portail_d_une_autre_structure_interdit(self, directeur_simple_client,
+    def test_modifier_le_compte_portail_d_une_autre_structure_interdit(self, directeur_client,
                                                                        famille_voisine):
         famille, _e = famille_voisine
-        _tenter_modification(directeur_simple_client, _url("famille_portail_modifier", famille),
+        _tenter_modification(directeur_client, _url("famille_portail_modifier", famille),
                              internet_identifiant="detourne", internet_mdp="Detourne-2026")
         famille.refresh_from_db()
         assert famille.internet_identifiant != "detourne"
@@ -442,11 +460,11 @@ class TestPerimetreAjax:
         ("ajax_definir_titulaire", {}),
         ("ajax_changer_categorie", {"categorie": 3}),
     ])
-    def test_rattachement(self, directeur_simple_client, famille_voisine, name, donnees):
+    def test_rattachement(self, directeur_client, famille_voisine, name, donnees):
         famille, enfant = famille_voisine
         rattachement = Rattachement.objects.get(famille=famille, individu=enfant)
         avant = (rattachement.titulaire, rattachement.categorie)
-        directeur_simple_client.post(reverse(name), {"idrattachement": rattachement.pk, **donnees}, **AJAX)
+        directeur_client.post(reverse(name), {"idrattachement": rattachement.pk, **donnees}, **AJAX)
         rattachement.refresh_from_db()
         assert (rattachement.titulaire, rattachement.categorie) == avant
 
@@ -455,10 +473,10 @@ class TestPerimetreAjax:
         "structure's family can be added, renamed or deleted."
     ))
     @pytest.mark.parametrize("action", ["ajouter", "modifier", "supprimer"])
-    def test_payeur(self, directeur_simple_client, famille_voisine, action):
+    def test_payeur(self, directeur_client, famille_voisine, action):
         famille, _e = famille_voisine
         payeur = Payeur.objects.create(famille=famille, nom="Payeur")
-        directeur_simple_client.post(reverse("ajax_modifier_payeur"), {
+        directeur_client.post(reverse("ajax_modifier_payeur"), {
             "action": action, "id": payeur.pk, "valeur": "Détourné",
             "donnees_extra": json.dumps({"idfamille": famille.pk})}, **AJAX)
         assert list(Payeur.objects.filter(famille=famille).values_list("nom", flat=True)) == ["Payeur"]
@@ -468,11 +486,11 @@ class TestPerimetreAjax:
         "another structure's child can be changed or removed."
     ))
     @pytest.mark.parametrize("name", ["ajax_select_medecin", "ajax_deselect_medecin"])
-    def test_medecin(self, directeur_simple_client, famille_voisine, name):
+    def test_medecin(self, directeur_client, famille_voisine, name):
         _f, enfant = famille_voisine
         medecin, autre = Medecin.objects.create(nom="Actuel"), Medecin.objects.create(nom="Autre")
         Individu.objects.filter(pk=enfant.pk).update(medecin=medecin)
-        directeur_simple_client.post(reverse(name), {"idindividu": enfant.pk, "medecin": autre.pk}, **AJAX)
+        directeur_client.post(reverse(name), {"idindividu": enfant.pk, "medecin": autre.pk}, **AJAX)
         enfant.refresh_from_db()
         assert enfant.medecin == medecin
 
@@ -480,10 +498,128 @@ class TestPerimetreAjax:
         "BUG (directors are limited to their structures): the posted idfamille is trusted, so the prestations "
         "without activity of another structure's family are shown."
     ))
-    def test_ventilation(self, directeur_simple_client, famille_voisine):
+    def test_ventilation(self, directeur_client, famille_voisine):
         famille, _e = famille_voisine
         Prestation.objects.create(famille=famille, date=DEBUT, label="Don confidentiel", categorie="autre",
                                   montant_initial=100, montant=100)
-        response = directeur_simple_client.post(reverse("ajax_get_ventilation"),
+        response = directeur_client.post(reverse("ajax_get_ventilation"),
                                                 {"idfamille": famille.pk, "idreglement": 0}, **AJAX)
         assert "Don confidentiel" not in response.content.decode()
+
+
+@pytest.fixture
+def documents_generes(monkeypatch):
+    """Ids sent to the PDF generators of the family file."""
+    from cotisations.utils.utils_cotisations import Cotisations
+    from facturation.utils.utils_facturation import Facturation
+    from fiche_famille.views import reglement_recu
+
+    ids = []
+
+    def facture(self, liste_factures=(), **kwargs):
+        ids.extend(liste_factures)
+        return False
+
+    def cotisation(self, liste_cotisations=(), **kwargs):
+        ids.extend(liste_cotisations)
+        return {"champs": {pk: {} for pk in liste_cotisations}, "nom_fichier": "adhesion.pdf"}
+
+    def recu(donnees):
+        ids.append(donnees["idreglement"])
+        return {"nom_fichier": "recu.pdf"}
+
+    monkeypatch.setattr(Facturation, "Impression", facture)
+    monkeypatch.setattr(Cotisations, "Impression", cotisation)
+    monkeypatch.setattr(reglement_recu, "Generer_recu", recu)
+    return ids
+
+
+def _facture(famille, individu):
+    ModeleImpression.objects.create(categorie="facture", nom="Standard", options="{}")
+    return Facture.objects.create(famille=famille, numero=1, date_edition=DEBUT, date_debut=DEBUT, date_fin=FIN,
+                                  total=100, solde=100, modelimp="Standard")
+
+
+def _reglement(famille, individu):
+    return Reglement.objects.create(
+        famille=famille, date=DEBUT, montant=100, payeur=Payeur.objects.create(famille=famille, nom="Payeur"),
+        mode=ModeReglement.objects.create(label="Espèces"), compte=CompteBancaire.objects.create(nom="Compte"),
+        modelimp=ModeleImpression.objects.create(categorie="reglement", nom="Reçu", options="{}"))
+
+
+def _cotisation(famille, individu):
+    type_cotisation = TypeCotisation.objects.create(nom="Adhésion", type="famille")
+    return Cotisation.objects.create(
+        famille=famille, type_cotisation=type_cotisation, date_debut=DEBUT, date_fin=FIN,
+        unite_cotisation=UniteCotisation.objects.create(type_cotisation=type_cotisation, nom="Année",
+                                                        date_debut=DEBUT, date_fin=FIN))
+
+
+# Route -> (creates the record, POST data)
+IMPRESSIONS = {
+    "ajax_facture_impression_pdf": (_facture, lambda pk: {
+        "idfacture": pk, "form_modele_document": "{}", "form_parametres": "{}"}),
+    "ajax_recu_impression_pdf": (_reglement, lambda pk: {
+        "idreglement": pk, "idmodele_impression": 0, "date_edition": "2026-01-01", "numero": 1, "modele": 1}),
+    "ajax_cotisation_impression_pdf": (_cotisation, lambda pk: {
+        "idcotisation": pk, "form_modele": json.dumps({"modele": ModeleDocument.objects.create(
+            nom="Carte", categorie="cotisation", largeur=210, hauteur=297, objets="[]").pk})}),
+}
+
+
+@pytest.mark.django_db
+class TestPerimetreDocuments:
+    """Documents of the family file, printed from the id posted by the page."""
+
+    def _imprimer(self, client, name, famille, individu):
+        creer, donnees = IMPRESSIONS[name]
+        objet = creer(famille, individu)
+        client.post(reverse(name), {"idfamille": famille.pk, **donnees(objet.pk)}, **AJAX)
+        return objet.pk
+
+    @pytest.mark.parametrize("name", IMPRESSIONS)
+    def test_imprimer_pour_ma_structure(self, directeur_client, famille_bureau, documents_generes, name):
+        pk = self._imprimer(directeur_client, name, famille_bureau[0], famille_bureau[2])
+        assert documents_generes == [pk]
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): the posted id is trusted, so the documents of another "
+        "structure's family can be printed."
+    ))
+    @pytest.mark.parametrize("name", IMPRESSIONS)
+    def test_imprimer_pour_une_autre_structure_interdit(self, directeur_client, famille_voisine, documents_generes,
+                                                        name):
+        self._imprimer(directeur_client, name, *famille_voisine)
+        assert documents_generes == []
+
+
+@pytest.mark.django_db
+class TestPerimetrePrestations:
+    def _prestation_rapide(self, client, famille):
+        return client.post(reverse("ajax_prestation_rapide"), {"idfamille": famille.pk, "action": "form"},
+                           **AJAX).status_code
+
+    def test_prestation_rapide(self, directeur_client, famille_bureau):
+        assert self._prestation_rapide(directeur_client, famille_bureau[0]) == 200
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): the code announces that the user must have access to "
+        "the family, but only checks that it exists."
+    ))
+    def test_prestation_rapide_d_une_autre_structure_interdite(self, directeur_client, famille_voisine):
+        assert self._prestation_rapide(directeur_client, famille_voisine[0]) in (401, 403, 404)
+
+    def _creer_type_deduction(self, client, structure):
+        client.post(reverse("ajouter_type_deduction"), {"nom_type_deduction": "Bourse", "structure": structure.pk},
+                    **AJAX)
+        return TypeDeduction.objects.filter(structure=structure).exists()
+
+    def test_type_de_deduction_de_ma_structure(self, directeur_client, structure):
+        assert self._creer_type_deduction(directeur_client, structure)
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): the posted structure is trusted, so a deduction type "
+        "can be added to another structure."
+    ))
+    def test_type_de_deduction_d_une_autre_structure_interdit(self, directeur_client):
+        assert not self._creer_type_deduction(directeur_client, StructureFactory())
