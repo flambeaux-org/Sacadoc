@@ -28,6 +28,9 @@ DEBUG = False
 ALLOWED_HOSTS = ["localhost"]
 
 X_FRAME_OPTIONS = 'SAMEORIGIN'
+CSRF_COOKIE_SAMESITE = 'Strict'
+SESSION_COOKIE_AGE = 60*60*12 # 12 heures
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 LOGIN_REDIRECT_URL = "accueil"
 # LOGIN_URL = "connexion"
 # LOGOUT_REDIRECT_URL = "connexion"
@@ -163,8 +166,22 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': DATABASE_PATH,
+        'OPTIONS': {'timeout': 20},  # secondes d'attente d'un verrou (5 par défaut)
     }
 }
+
+# Cache en base (table créée par "manage.py createcachetable", lancé au démarrage du conteneur)
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "cache",
+    },
+}
+
+# Emails
+EMAIL_TIMEOUT = 30
+DEFAULT_FROM_EMAIL = "noreply-sacadoc@flambeaux.org"
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -269,6 +286,15 @@ LOGGING = {
             'filters': ['require_debug_false'],
             'class': 'django.utils.log.AdminEmailHandler',
             'include_html': True,
+        },
+    },
+    'loggers': {
+        # Retire les handlers par défaut de Django (sinon mails d'erreur en double) :
+        # tout passe par root.
+        'django': {
+            'handlers': [],
+            'level': 'INFO',
+            'propagate': True,
         },
     },
     'root': {

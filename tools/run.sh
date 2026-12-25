@@ -16,6 +16,7 @@ cp -R --preserve=mode,timestamps /app/static-build/. "${SACADOC_STATIC_ROOT}/"
 cp /app/server_error.html "${SACADOC_STATIC_ROOT}/server_error.html"
 
 python manage.py migrate --noinput
+python manage.py createcachetable
 python manage.py update_permissions
 
 exec gunicorn -c gunicorn.conf.py

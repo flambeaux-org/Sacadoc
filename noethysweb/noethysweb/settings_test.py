@@ -24,6 +24,13 @@ DATABASES = {
     }
 }
 
+# In-memory cache: the database cache from settings.py would require DB access in every test.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    },
+}
+
 # Use an in-memory email backend so no real emails are sent during tests.
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 

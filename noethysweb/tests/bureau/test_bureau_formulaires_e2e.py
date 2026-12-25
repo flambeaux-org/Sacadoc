@@ -232,6 +232,27 @@ class TestConstructionFormulaire:
         assert response.status_code == 403
         assert not SondagePage.objects.filter(titre="Pirate").exists()
 
+    @pytest.mark.parametrize("name, donnees", [
+        ("ajax_sondages_get_form_page", lambda s, p, q: {"idsondage": s.pk, "idpage": p.pk}),
+        ("ajax_sondages_valid_form_page", lambda s, p, q: {"sondage": s.pk, "ordre": 1, "idpage": p.pk, "titre": "Pirate", "description": ""}),
+        ("ajax_sondages_supprimer_page", lambda s, p, q: {"idpage": p.pk}),
+        ("ajax_sondages_get_form_question", lambda s, p, q: {"idpage": p.pk, "idquestion": q.pk}),
+        ("ajax_sondages_valid_form_question", lambda s, p, q: {"page": p.pk, "ordre": 1, "idquestion": q.pk, "label": "Pirate",
+                                                               "controle": CONTROLES[0], "choix": "", "texte_aide": ""}),
+        ("ajax_sondages_supprimer_question", lambda s, p, q: {"idquestion": q.pk}),
+        ("ajax_sondages_reorganiser", lambda s, p, q: {"idsondage": s.pk, "donnee": "page", "nouvel_ordre": json.dumps(["page_%d" % p.pk])}),
+    ])
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+        "BUG (directors are limited to their structures): the AJAX builder loads the page or the question from the posted "
+        "id without checking the structure of its formulaire."
+    ))
+    def test_formulaire_d_une_autre_structure_interdit(self, directeur_client, name, donnees):
+        sondage = Sondage.objects.create(titre="Voisin", structure=StructureFactory())
+        page = SondagePage.objects.create(sondage=sondage, titre="Page", ordre=1)
+        question = SondageQuestion.objects.create(page=page, label="Question", controle=CONTROLES[0], ordre=1)
+        response = directeur_client.post(reverse(name), donnees(sondage, page, question), **AJAX)
+        assert response.status_code in (403, 404)
+
 
 # ---------------------------------------------------------------------------
 # 2. The family answers

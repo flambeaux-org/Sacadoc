@@ -1,0 +1,27 @@
+"""Permission groups of the directors, copied from production on 2026-12-25.
+
+Groups only exist in the production database: update these lists when a group changes there.
+"""
+
+DIRECTEURS = """
+activites_liste albums_liste allergies_liste articles_liste config_registre_liste contacts_liste
+corriger_ventilation demande_approbation_liste demandes_portail_liste dispmed_liste editeur_emails
+edition_contacts edition_deductions edition_prestations edition_renseignements emails_liste factures_email
+factures_generation factures_impression famille_factures famille_liste famille_outils famille_pieces
+famille_portail famille_prestations famille_questionnaire famille_reglements famille_resume
+imprimer_liste_inscrits individu_contacts individu_coords individu_dispmed individu_identite
+individu_inscriptions individu_liens individu_maladies individu_medical individu_questionnaire
+individu_regimes_alimentaires individu_resume individus_recherche_avancee informations_liste
+inscriptions_activite_liste inscriptions_activite_lot inscriptions_impression inscriptions_liste
+liste_anniversaires liste_deductions liste_factures liste_inscriptions_attente liste_inscriptions_refus
+liste_paiements liste_pieces_fournies liste_pieces_manquantes liste_prestations liste_reglements liste_soldes
+liste_ventilation messagerie_portail portail_documents_liste questionnaires_individus_liste questions_liste
+registre_presence sondages_liste sondages_reponses_resume suivi_administratif_liste suivi_inscriptions
+traitement_liste types_pieces_liste
+""".split()
+
+# "+ COMPTA": given on top of DIRECTEURS
+COMPTA = """
+avances_regul budgets_liste categories_comptables_liste comptes_bancaires_liste edition_justifs
+modes_reglements_liste operations_tresorerie_liste suivi_budget suivi_compta virements_liste
+""".split()
