@@ -196,6 +196,7 @@ def GetMenuPrincipal(organisateur=None, user=None):
     menu_utilitaires = menu_outils.Add(titre="Utilitaires")
     menu_utilitaires.Add(code="procedures", titre="Procédures", icone="file-text-o", compatible_demo=False)
     menu_utilitaires.Add(code="sauvegarde_creer", titre="Créer une sauvegarde", icone="file-text-o", compatible_demo=False)
+    menu_utilitaires.Add(code="export_anonymise", titre="Export anonymisé pour le développement", icone="file-text-o", compatible_demo=False, staff_only=True)
 
 
     # ------------------------------------ Individus ------------------------------------

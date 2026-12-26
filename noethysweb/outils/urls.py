@@ -11,7 +11,7 @@ from outils.views import editeur_emails, editeur_emails_express, historique, upd
                         editeur_emails_saisie_libre, emails, notes_versions, messages_portail, messagerie_portail, notes, calendrier_annuel, \
                         demandes_portail, liste_conso_sans_presta, statistiques_portail, correcteur, editeur_sms, editeur_sms_familles, \
                         editeur_sms_individus, editeur_sms_collaborateurs, editeur_sms_saisie_libre, sms, utilisateurs_bloques, procedures, editeur_sms_express, taches, \
-                        suivi_reservations, traitement, debug
+                        suivi_reservations, traitement, debug, export_anonymise
 
 urlpatterns = [
 
@@ -62,6 +62,8 @@ urlpatterns = [
 
     path('outils/historique', historique.Liste.as_view(), name='historique'),
     path('outils/debug-log/', debug.DebugLog.as_view(), name='debug_log'),
+    path('outils/export_anonymise', export_anonymise.View.as_view(), name='export_anonymise'),
+    path('outils/export_anonymise/telecharger', export_anonymise.Telecharger.as_view(), name='export_anonymise_telecharger'),
 
     # Maintenance
     path('outils/update', update.View.as_view(), name='update'),
