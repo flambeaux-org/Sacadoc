@@ -84,6 +84,12 @@ def clear_cache():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def sans_attente(monkeypatch):
+    """Many views pause for a second or two before answering."""
+    monkeypatch.setattr("time.sleep", lambda secondes: None)
+
+
 @pytest.fixture
 def organisateur(db):
     return OrganisateurFactory(pk=1)
@@ -107,8 +113,9 @@ def pytest_configure(config):
 def get_permissions(codes):
     # The test DB is built with --nomigrations: the permission rows do not exist
     content_type = ContentType.objects.get_for_model(Utilisateur)
-    return [Permission.objects.get_or_create(codename=code, content_type=content_type, defaults={"name": code})[0]
-            for code in codes]
+    Permission.objects.bulk_create(
+        [Permission(codename=code, content_type=content_type, name=code) for code in codes], ignore_conflicts=True)
+    return list(Permission.objects.filter(content_type=content_type, codename__in=codes))
 
 
 def ajouter_au_groupe(user, nom, codes):

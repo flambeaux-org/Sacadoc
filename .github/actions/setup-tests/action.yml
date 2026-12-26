@@ -30,4 +30,4 @@ runs:
     - name: Install Playwright Browsers and OS Dependencies
       if: inputs.playwright == 'true'
       shell: bash
-      run: python -m playwright install --with-deps
+      run: python -m playwright install --with-deps chromium

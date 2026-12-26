@@ -37,6 +37,7 @@ When working on a copy of real data, set `SACADOC_FORCE_EMAIL_BACKEND=django.cor
 pytest                                         # everything; from the repo root or noethysweb/
 pytest noethysweb/tests/unit                   # one directory, from the repo root
 HEADLESS=1 pytest noethysweb/tests/portail/e2e # Playwright; opens a visible browser without HEADLESS=1
+HEADLESS=1 pytest -n auto --ignore=noethysweb/tests/portail/e2e # from the repo root: in parallel, one database per worker
 ```
 
 - The schema is built from the models (`--nomigrations`) and reused (`--reuse-db`). After changing a model, run once with `--create-db`.
