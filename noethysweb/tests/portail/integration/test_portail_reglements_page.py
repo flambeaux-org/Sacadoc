@@ -48,12 +48,24 @@ def _reglement(
 
 
 def _modele(**options):
-    from core.models import ModeleImpression
+    from core.models import ModeleDocument, ModeleImpression
 
+    # pk explicite : il ne doit pas coïncider avec celui du modèle d'impression
+    document = ModeleDocument.objects.create(
+        pk=999,
+        categorie="reglement",
+        nom="Reçu",
+        largeur=210,
+        hauteur=297,
+        objets="[]",
+    )
     opts = {"signataire": "Le trésorier", "intro": "Reçu", "afficher_prestations": True}
     opts.update(options)
     return ModeleImpression.objects.create(
-        categorie="recu", nom="Reçu", options=json.dumps(opts)
+        categorie="recu",
+        nom="Reçu",
+        options=json.dumps(opts),
+        modele_document=document,
     )
 
 
@@ -181,6 +193,7 @@ class TestImprimerRecu:
         assert response.json() == {"nom_fichier": "/media/x.pdf"}
         donnees = generer.call_args.kwargs["donnees"]
         assert donnees["idreglement"] == reglement.pk
+        assert donnees["idmodele"] == modele.modele_document_id
         assert donnees["numero"] == 1
         assert donnees["idfamille"] == famille.pk
         assert donnees["signataire"] == "Le trésorier"

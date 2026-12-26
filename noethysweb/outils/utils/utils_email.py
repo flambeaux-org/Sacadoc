@@ -188,7 +188,11 @@ def Envoyer_model_mail(idmail=None, request=None):
                 continue
             with open(chemin, "rb") as f:
                 contenu_fichier = f.read()
-            message.attach(fichier_joint.nom, contenu_fichier, mimetypes.guess_type(fichier_joint.fichier.name)[0])
+            # Les documents générés ont un nom sans extension ("Facture n°12") : on ajoute celle du fichier
+            nom, extension = fichier_joint.nom, os.path.splitext(chemin)[1]
+            if not nom.lower().endswith(extension.lower()):
+                nom += extension
+            message.attach(nom, contenu_fichier, mimetypes.guess_type(fichier_joint.fichier.name)[0])
 
         # Envoie le mail
         try:
