@@ -20,6 +20,7 @@ build.bat
 upload.bat
 upload.py
 media/
+export_anonymise/
 settings_production.py
 TODO.txt
 mysql.cfg

@@ -77,6 +77,7 @@ IGNORES = {
     "inscriptions_ajouter",  # needs ?idindividu=
     "pieces_telecharger_plusieurs",  # POST only
     "sauvegarde_creer",  # shells out to dbbackup, needs a real DB file
+    "export_anonymise_telecharger",  # 404 until an export exists, see integration/test_export_anonymise.py
 }
 REFUS_403 = {"liste_attente_traitement_automatique"}  # raises PermissionDenied instead of redirecting
 PUBLIC = {"connexion", "deconnexion"}  # reachable while anonymous
