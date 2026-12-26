@@ -23,6 +23,23 @@ pytest tests/unit/test_utils_update.py -k test_suffixe_apres_version_simple -v
 
 The test suite uses `--nomigrations --reuse-db` by default (configured in `pytest.ini`), so the test database schema is created once and reused across runs for speed. After changing a model, run once with `pytest --create-db`.
 
+## Données de développement
+
+Sur la prod, un superutilisateur ouvre `Outils > Utilitaires > Export anonymisé pour le développement` (ou lance
+`python manage.py anonymiser export.zip`). L'archive ne contient ni noms, ni coordonnées, ni fichiers réels.
+En local, après avoir déplacé l'éventuelle base existante :
+
+```bash
+python manage.py importer_anonymise sacadoc_anonymise.zip
+python manage.py migrate
+python manage.py createcachetable
+```
+
+L'archive ne contient aucune clé : l'import chiffre les champs avec la `SECRET_KEY` du poste. Celle de production ne doit
+pas quitter le serveur. Tous les comptes ont le mot de passe `sacadoc-dev`.
+
+Dates, montants et compositions de famille restent réels : ne pas diffuser l'archive hors de l'équipe.
+
 ## Publier une version
 
 Le serveur exécute une image construite par GitHub Actions (`.github/workflows/build.yml`) et publiée sur

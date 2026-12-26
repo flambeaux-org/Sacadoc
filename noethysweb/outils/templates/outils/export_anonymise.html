@@ -1,0 +1,43 @@
+{% extends "core/page.html" %}
+{% load embed %}
+
+{% block contenu_page %}
+
+    {% embed 'core/box.html' %}
+
+        {% block box_theme %}box-primary box-solid{% endblock %}
+        {% block box_titre %}Export anonymisé pour le développement{% endblock %}
+        {% block box_contenu %}
+
+            <p>Crée une copie de la base où les noms, coordonnées, textes libres et mots de passe sont remplacés. Les fichiers sont remplacés par des documents fictifs indiquant leur type et le nom anonymisé.</p>
+            <p class="text-red"><i class="fa fa-warning"></i> Les dates, montants et compositions de famille restent réels : ne diffusez pas cette archive hors de l'équipe de développement.</p>
+
+            {% if etat == "en_cours" %}
+                <p role="status"><i class="fa fa-refresh fa-spin"></i> <strong>Export en cours...</strong> Vous pouvez quitter cette page et revenir plus tard.</p>
+            {% else %}
+                {% if etat == "echec" %}
+                    <p class="text-red" role="alert"><strong>L'export a échoué :</strong> {{ detail }}</p>
+                {% endif %}
+                {% if etat == "pret" %}
+                    <p>
+                        <a class="btn btn-primary" href="{% url 'export_anonymise_telecharger' %}"><i class="fa fa-download"></i> Télécharger ({{ taille|filesizeformat }})</a>
+                    </p>
+                    <p>Mot de passe de tous les comptes : <code>{{ mot_de_passe }}</code></p>
+                {% endif %}
+                <form method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-default"><i class="fa fa-cog"></i> {% if etat == "pret" %}Recréer l'export{% else %}Créer l'export{% endif %}</button>
+                </form>
+            {% endif %}
+
+        {% endblock %}
+
+    {% endembed %}
+
+    {% if etat == "en_cours" %}
+        <script type="text/javascript">
+            setTimeout(function() { window.location.reload(); }, 10000);
+        </script>
+    {% endif %}
+
+{% endblock %}
