@@ -39,7 +39,7 @@ from tests.unit.factories import ActiviteFactory, InscriptionFactory, StructureF
 pytestmark = pytest.mark.droits(
     "depots_reglements_liste", "detail_prestations_depot", "detail_ventilations_depots", "detail_ventilations_reglements",
     "liste_detaillee_reglements", "liste_recus", "liste_reglements_disponibles", "reglements_lot_factures",
-    "synthese_modes_reglements",
+    "solder_impayes", "synthese_impayes", "synthese_modes_reglements",
 )
 
 JOUR = datetime.date(2026, 3, 2)
@@ -743,3 +743,61 @@ class TestMajMontantDepots:
         vide.refresh_from_db()
         assert depot.montant == Decimal("42.50")
         assert not vide.montant
+
+
+# ---------------------------------------------------------------------------
+# Facturation > Impayés
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def prestation_en_deux_fois(compta, famille_bureau, activite):
+    """A 100 € prestation half paid with two règlements: 20 € entered in March and deposited in
+    April, 30 € entered in April and not deposited. 50 € are still due."""
+    famille, _t, _e = famille_bureau
+    prestation = _prestation(famille, activite, Decimal("100"))
+    depot = Depot.objects.create(nom="Dépôt d'avril", date=datetime.date(2026, 4, 15), compte=compta["compte"], activite=activite)
+    _ventiler(_reglement(compta, famille, Decimal("20"), depot=depot), prestation, Decimal("20"))
+    _ventiler(_reglement(compta, famille, Decimal("30"), date=datetime.date(2026, 4, 2)), prestation, Decimal("30"))
+    return prestation
+
+
+MARS = _periode("01/03/2026", "31/03/2026")
+AVRIL = _periode("01/04/2026", "30/04/2026")
+
+
+@pytest.mark.django_db
+class TestImpayes:
+    @pytest.mark.parametrize("filtres, impaye", [
+        ({}, 50),
+        ({"filtre_reglements_saisis": MARS}, 80),
+        ({"filtre_reglements_saisis": AVRIL}, 70),
+        ({"filtre_reglements_deposes": MARS}, 100),
+        ({"filtre_reglements_deposes": AVRIL}, 80),
+    ])
+    def test_synthese_filtres_saisis_et_deposes(self, directeur_client, prestation_en_deux_fois, activite, filtres, impaye):
+        response = directeur_client.post(reverse("synthese_impayes"), {
+            "periode": MARS, "choix_activites": "activites", "liste_activites": [activite.pk],
+            "regroupement_lignes": "familles", "regroupement_colonnes": "mois", "donnees": ["consommation"], **filtres})
+        (ligne,) = _lignes(response)
+        assert ligne["col2"] == impaye  # col1 = mars, col2 = total
+
+    def test_solder_une_prestation_reglee_en_plusieurs_fois(self, directeur_client, compta, prestation_en_deux_fois, activite):
+        famille = prestation_en_deux_fois.famille
+        _prestation(famille, activite, Decimal("10"))
+        parametres = {"compte": compta["compte"].pk, "mode": compta["mode"].pk, "emetteur": "", "periode": MARS}
+        response = directeur_client.post(reverse("solder_impayes"), parametres)
+        lignes = json.loads(response.context["data"]["liste_lignes"])
+        assert lignes == [{"0": famille.nom, "1": 2, "2": 60.0, "3": famille.pk}]
+        donnees = {**parametres, "selections": json.dumps(lignes), "date_debut": "2026-03-01", "date_fin": "2026-03-31"}
+        # Sans modèle d'impression par défaut, un message d'erreur et aucun règlement créé
+        response = directeur_client.post(reverse("ajax_solder_impayes"), donnees, **AJAX)
+        assert response.status_code == 401 and "modèle d'impression" in response.json()["erreur"]
+        assert Reglement.objects.count() == 2
+
+        # Le montant affiché devient celui du règlement créé : il doit correspondre à ce qui est ventilé
+        ModeleImpression.objects.filter(pk=compta["modelimp"].pk).update(defaut=True)
+        response = directeur_client.post(reverse("ajax_solder_impayes"), donnees, **AJAX)
+        assert response.json() == {"resultat": True}
+        reglement = Reglement.objects.latest("pk")
+        assert reglement.montant == Decimal("60")
+        assert sum(v.montant for v in Ventilation.objects.filter(reglement=reglement)) == Decimal("60")

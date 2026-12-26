@@ -164,6 +164,7 @@
                     location.reload(true);
                 },
                 error: function(data) {
+                    box_progress.modal("hide");
                     toastr.error(data.responseJSON.erreur);
                 }
             });

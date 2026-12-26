@@ -10,7 +10,7 @@ from django.views.generic import TemplateView
 from django.db.models import Sum, Count
 from core.views.base import CustomView
 from core.utils import utils_dates
-from core.models import Prestation, Reglement, Payeur, Famille, Ventilation
+from core.models import Prestation, Reglement, Payeur, Famille, Ventilation, ModeleImpression
 from facturation.forms.solder_impayes import Formulaire
 
 
@@ -24,6 +24,11 @@ def Solder(request):
     if not form.is_valid():
         pass
 
+    # Récupération du modèle d'impression (obligatoire pour un règlement)
+    modele_impression = ModeleImpression.objects.filter(categorie="reglement", defaut=True).first()
+    if not modele_impression:
+        return JsonResponse({"erreur": "Vous devez au préalable créer un modèle d'impression par défaut depuis le menu Paramétrage > Modèles d'impression"}, status=401)
+
     # Traitement
     for selection in selections:
         montant = decimal.Decimal("%.02f" % selection["2"])
@@ -36,7 +41,7 @@ def Solder(request):
         # Création du règlement
         reglement = Reglement.objects.create(famille_id=idfamille, date=datetime.date.today(),
             compte=form.cleaned_data.get("compte", None), mode=form.cleaned_data.get("mode", None), emetteur=form.cleaned_data.get("emetteur", None),
-            montant=montant, payeur=payeur, observations="Créé avec la fonction Solder les impayés")
+            montant=montant, payeur=payeur, modelimp=modele_impression, observations="Créé avec la fonction Solder les impayés")
 
         # Création des ventilations
         prestations = Prestation.objects.filter(famille_id=idfamille, date__gte=date_debut, date__lte=date_fin).distinct().order_by("date")
@@ -83,11 +88,15 @@ class View(CustomView, TemplateView):
         liste_colonnes = ["Famille", "Nbre prestations", "Impayés"]
 
         # Création des lignes
-        familles = Prestation.objects.select_related("famille").values("famille", "famille__nom").filter(date__gte=date_debut, date__lte=date_fin).annotate(nbre_prestations=Count("idprestation"), total_prestations=Sum("montant"), total_ventilation=Sum("ventilation__montant"))
+        familles = Prestation.objects.select_related("famille").values("famille", "famille__nom").filter(date__gte=date_debut, date__lte=date_fin).annotate(nbre_prestations=Count("idprestation"), total_prestations=Sum("montant"))
+
+        # Requête séparée : une jointure sur les ventilations compterait la prestation une fois par règlement
+        ventilations = Ventilation.objects.values("prestation__famille").filter(prestation__date__gte=date_debut, prestation__date__lte=date_fin).annotate(total=Sum("montant"))
+        dict_ventilations = {ventilation["prestation__famille"]: ventilation["total"] for ventilation in ventilations}
 
         liste_lignes = []
         for famille in familles:
-            impaye = (famille["total_prestations"] or decimal.Decimal(0)) - (famille["total_ventilation"] or decimal.Decimal(0))
+            impaye = (famille["total_prestations"] or decimal.Decimal(0)) - dict_ventilations.get(famille["famille"], decimal.Decimal(0))
             if impaye:
                 ligne = {
                     "0": famille["famille__nom"],

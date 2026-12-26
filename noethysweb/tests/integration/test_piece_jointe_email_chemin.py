@@ -10,7 +10,7 @@ import pytest
 from django.core.cache import cache
 from django.core.mail import EmailMultiAlternatives
 
-from core.models import Destinataire, DocumentJoint, Mail
+from core.models import Destinataire, DocumentJoint, Mail, PieceJointe
 from core.utils import utils_fichiers
 from outils.utils import utils_email
 from tests.unit.factories import AdresseMailFactory, FamilleFactory, OrganisateurFactory, UtilisateurFactory
@@ -87,6 +87,8 @@ def test_envoi_ignore_un_document_hors_media(media, monkeypatch, rf):
     destinataire.documents.add(DocumentJoint.objects.create(nom="Facture", fichier="/temp/facture.pdf"),
                                DocumentJoint.objects.create(nom="Secret", fichier="../secret.txt"))
     mail.destinataires.add(destinataire)
+    # Une pièce ajoutée dans l'éditeur garde son nom d'origine : l'extension ne doit pas être doublée
+    mail.pieces_jointes.add(PieceJointe.objects.create(nom="Programme.PDF", fichier="/temp/facture.pdf"))
 
     joints = []
     attach = EmailMultiAlternatives.attach
@@ -101,4 +103,4 @@ def test_envoi_ignore_un_document_hors_media(media, monkeypatch, rf):
     utils_email.Envoyer_model_mail(idmail=mail.pk, request=request)
     cache.clear()
 
-    assert joints == [("Facture", b"%PDF facture")]
+    assert joints == [("Programme.PDF", b"%PDF facture"), ("Facture.pdf", b"%PDF facture")]
