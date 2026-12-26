@@ -232,6 +232,7 @@ class TestActivites:
         assert not Groupe.objects.filter(nom="Intrus").exists()
 
 
+@pytest.mark.droits("structures_liste")
 @pytest.mark.django_db
 class TestStructures:
     def test_creation_associe_le_createur(self, directeur_client, directeur):
@@ -286,6 +287,7 @@ class TestPermissions:
         assert client.get(reverse("secteurs_liste")).status_code in (302, 403)
 
 
+@pytest.mark.droits("modes_reglements_liste")
 @pytest.mark.django_db
 class TestModesReglements:
     def test_cycle(self, directeur_client):
@@ -306,6 +308,7 @@ class TestModesReglements:
         assert r.status_code == 200 and "label" in r.context["form"].errors
 
 
+@pytest.mark.droits("modeles_emails_liste")
 @pytest.mark.django_db
 class TestModelesEmails:
     def post_modele(self, client, categorie="saisie_libre", **kw):
