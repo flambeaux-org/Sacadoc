@@ -83,6 +83,7 @@ class TestIndividusDetaches:
         assert Individu.objects.filter(pk=enfant.pk).exists()
 
 
+@pytest.mark.droits("individus_doublons_liste")
 @pytest.mark.django_db
 class TestDoublons:
     def test_detecte_les_doublons_nom_prenom(self, directeur_client):

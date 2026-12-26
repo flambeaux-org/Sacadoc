@@ -54,7 +54,8 @@ jobs:
               - "noethysweb/tests/unit/factories.py"
               - "noethysweb/tests/portail/**"
               - "pytest.ini"
-              - "requirements*.txt"
+              - "pyproject.toml"
+              - "uv.lock"
               - ".github/workflows/tests.yml"
               - ".github/actions/setup-tests/**"
 
@@ -187,7 +188,7 @@ jobs:
           python-version: "3.10"
 
       - name: Install coverage
-        run: python -m pip install "$(grep '^coverage==' requirements_test.txt)"
+        run: python -m pip install "$(grep -o 'coverage==[0-9.]*' pyproject.toml)"
 
       - uses: actions/download-artifact@v4
         with:
