@@ -93,7 +93,7 @@ jobs:
         env:
           HEADLESS: "1"
           COVERAGE_FILE: .coverage.core
-        run: pytest --create-db --ignore=tests/portail --junitxml=pytest-core.xml --cov=. --cov-report=
+        run: pytest -n auto --create-db --ignore=tests/portail --junitxml=pytest-core.xml --cov=. --cov-report=
 
       - name: Upload results
         if: ${{ !cancelled() }}
@@ -122,7 +122,7 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.portail
         run: >-
-          pytest --create-db tests/portail
+          pytest -n auto --create-db tests/portail
           --ignore=tests/portail/e2e
           --ignore=tests/portail/test_signin.py
           --junitxml=pytest-portail.xml --cov=. --cov-report=
